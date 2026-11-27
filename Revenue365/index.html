@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://kb.apps365.com/plugins/themify-icons/themify-icons.css" />
 
 
- 
+
 
 
   <link href="https://fonts.googleapis.com/css?family=Lato:300,400,700&display=swap" rel="stylesheet" />
@@ -27,7 +27,7 @@
 
   <style>
     :root {
-      
+
       --body-color: #f9f9f9;
       --text-color: #636363;
       --text-color-dark: #242738;
@@ -54,27 +54,30 @@
 
   <script src="https://kb.apps365.com/plugins/match-height/jquery.matchHeight-min.js"></script>
 
-  <!-- Google Tag Manager --> 
-  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start': 
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0], 
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src= 
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f); 
-    })(window,document,'script','dataLayer','GTM-TX9SKDMB');</script> 
-    <!-- End Google Tag Manager --> 
+  <!-- Google Tag Manager -->
+  <script>(function (w, d, s, l, i) {
+      w[l] = w[l] || []; w[l].push({
+        'gtm.start':
+          new Date().getTime(), event: 'gtm.js'
+      }); var f = d.getElementsByTagName(s)[0],
+        j = d.createElement(s), dl = l != 'dataLayer' ? '&l=' + l : ''; j.async = true; j.src =
+          'https://www.googletagmanager.com/gtm.js?id=' + i + dl; f.parentNode.insertBefore(j, f);
+    })(window, document, 'script', 'dataLayer', 'GTM-TX9SKDMB');</script>
+  <!-- End Google Tag Manager -->
 </head>
 
 
 <body>
-  <!-- Google Tag Manager (noscript) --> 
-  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-TX9SKDMB" 
-    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript> 
-    <!-- End Google Tag Manager (noscript) --> 
+  <!-- Google Tag Manager (noscript) -->
+  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-TX9SKDMB" height="0" width="0"
+      style="display:none;visibility:hidden"></iframe></noscript>
+  <!-- End Google Tag Manager (noscript) -->
 
   <header class="banner overlay bg-cover" data-background="https://kb.apps365.com/images/banner.jpg">
     <nav class="navbar navbar-expand-lg navbar-dark">
       <div class="container px-2 px-md-0">
         <a class="navbar-brand px-2" href="https://kb.apps365.com/">
-          <img style="margin-top:5px ;"  class=img-fluid src="../images/app365.png" alt=Apps365>
+          <img style="margin-top:5px ;" class=img-fluid src="../images/app365.png" alt=Apps365>
         </a>
         <button class="navbar-toggler border-0" type="button" data-toggle="collapse" data-target="#navigation"
           aria-controls="navigation" aria-expanded="false" aria-label="Toggle navigation">
@@ -82,7 +85,7 @@
         </button>
 
         <div class="collapse navbar-collapse  common-header" id="navigation">
-    
+
         </div>
       </div>
     </nav>
@@ -99,11 +102,7 @@
           <div class="position-relative">
             <form class="banner_form" action="">
 
-              <input
-                id="search"
-                class="form-control"
-                placeholder="Have a question? Just ask here or enter terms"
-              />
+              <input id="search" class="form-control" placeholder="Have a question? Just ask here or enter terms" />
               <i class="ti-search search-icon"></i>
             </form>
 
@@ -218,42 +217,43 @@
                   },
 
                 ];
-                $( "#search" ).autocomplete({
-          	source: projects
-          })
-          .data( "ui-autocomplete" )._renderItem = function( ul, item ) {
-            
+                $("#search").autocomplete({
+                  source: projects
+                })
+                  .data("ui-autocomplete")._renderItem = function (ul, item) {
 
-            
-          var input = document.querySelector('.banner_form input');
 
-            input.onkeyup = function(e) {
-            input_val = this.value; 
-            
-            let autocompleteitems= document.querySelectorAll(".autocomplete_items a");
-            for(let i=0; i<autocompleteitems.length; i++){
-                if(input_val==autocompleteitems[i].innerText){
-                  let geturl=document.querySelector('.banner_form');
-                  geturl.action=autocompleteitems[i].href
-                  document.querySelector('#search').click();
-                }
-            }
-          }
-           
-                      // variables
-        
-        
-        // events
-      
-        
-            return $( "<li class='autocomplete_items'>" )
-              .append( "<a href=" + item.url + " + \" &quot;\" +  >" + item.value + "</a>" + item.label )
-              .appendTo( ul );
-            };
-            
-          });
-          
-        </script>          </div>
+
+                    var input = document.querySelector('.banner_form input');
+
+                    input.onkeyup = function (e) {
+                      input_val = this.value;
+
+                      let autocompleteitems = document.querySelectorAll(".autocomplete_items a");
+                      for (let i = 0; i < autocompleteitems.length; i++) {
+                        if (input_val == autocompleteitems[i].innerText) {
+                          let geturl = document.querySelector('.banner_form');
+                          geturl.action = autocompleteitems[i].href
+                          document.querySelector('#search').click();
+                        }
+                      }
+                    }
+
+                    // variables
+
+
+                    // events
+
+
+                    return $("<li class='autocomplete_items'>")
+                      .append("<a href=" + item.url + " + \" &quot;\" +  >" + item.value + "</a>" + item.label)
+                      .appendTo(ul);
+                  };
+
+              });
+
+            </script>
+          </div>
         </div>
       </div>
     </div>
@@ -265,14 +265,13 @@
     <div class=container>
       <div class="row justify-content-center">
         <div class="col-12 text-center logodisplay contractmainlogo">
-          <div class="logoIcon_asset moblogo"><img src="Revenue365.png"  class="asset-img" height="auto" 
-          style="
+          <div class="logoIcon_asset moblogo"><img src="Revenue365.png" class="asset-img" height="auto" style="
             /* margin-top: -30px; */
             height: 65px;
-            width: 65px;"/></div>
-            <div>
+            width: 65px;" /></div>
+          <div>
             <h2 class="logotitle epmmobfontsize">Revenue 365</h2>
-            </div>
+          </div>
         </div>
 
         <div class="col-lg-4 col-sm-6 mb-4">
@@ -294,7 +293,7 @@
             <ul>
               <li><a href="./modern/user/">User Guide</a></li>
               <li><a href="./modern/admin/">Admin Guide</a></li>
-             <li><a href="./modern/faq/">FAQs</a></li>
+              <li><a href="./modern/faq/">FAQs</a></li>
 
             </ul>
           </div>
@@ -315,98 +314,109 @@
 
       </div>
     </div>
-  </section>  
+  </section>
   <section class="ptb-20 section over-hidd">
     <div class="container">
-    
-    
-    <div class="home-recent">
-      <div class="home-blog-latest">
-           <h2>Latest Posts</h2>
- <h4 class="hd">From Our Technical Blog</h4>
- 
- <div class="blog_wrap">
-  
- 
-   <h3><a href="../Revenue365/modern/getting-started/upgrading/" class="highlight">Preparing for a Larger Upgrade</a></h3>
- <div class="tags">
- 
-   <a class="tag-link highlight" href="../Revenue365/modern/getting-started/upgrading/">Upgrade</a>
- 
- </div>
- 
- 
-   <!-- <p class="author">
+
+
+      <div class="home-recent">
+        <div class="home-blog-latest">
+          <h2>Latest Posts</h2>
+          <h4 class="hd">From Our Technical Blog</h4>
+
+          <div class="blog_wrap">
+
+
+            <h3><a href="../Revenue365/modern/getting-started/upgrading/" class="highlight">Preparing for a Larger
+                Upgrade</a></h3>
+            <div class="tags">
+
+              <a class="tag-link highlight" href="../Revenue365/modern/getting-started/upgrading/">Upgrade</a>
+
+            </div>
+
+
+            <!-- <p class="author">
      By pgorod | July 15, 2019
    </p> -->
-   <div class="paragraph">
- <p>Usually upgrades are done in small iterations, and we recommend that you upgrade as often as possible.
- But we know that if you’re many versions behind the latest, and dealing with a large instance full
- of customisations, or having inherited the instance from a predecessor, perhaps with little
- documentation, can make the prospect of upgrading a bit more daunting.</p>
- </div>
-   
-   <p>
-     <a class="more highlight" href="../Revenue365/modern/getting-started/upgrading/">Read More &gt;</a>
-   </p>
-   
-  
- 
-   <h3><a href="../Revenue365/modern/admin/" class="highlight">Admin Guide</a></h3>
- <div class="tags">
- 
-   <a class="tag-link highlight" href="../Revenue365/modern/admin/">Admin</a>
- 
- </div>
- 
- 
-   
-   <div class="paragraph">
-    <p>This admin guide provides an overview features and functionality about the Revenue 365 application to administrator. Admin can do customisations as per their requirements.</p>
- </div>
-   
-   <p>
-     <a class="more highlight" href="../Revenue365/modern/admin/">Read More &gt;</a>
-   </p>
-   
-   <h3><a href="/Revenue365/mailbox-configuration/" class="highlight">Ticket Mailbox Power Automate configuration</a></h3>
-   <div class="paragraph">
-     <p></p>
-     </div>
-       
-       <p>
-         <a class="more highlight" href="/Revenue365/mailbox-configuration/">Read More &gt;</a>
-       </p>
- </div>
- 
-      </div>
-      <div class="home-recently-edited">
-           <h2>Recently Edited</h2>
- <h4 class="hd">Documentation Pages</h4>
- <div class="edit_wrap">
-     
-     
-     <ul>
- 
-     <li>
-    <h4 class="">
+            <div class="paragraph">
+              <p>Usually upgrades are done in small iterations, and we recommend that you upgrade as often as possible.
+                But we know that if you’re many versions behind the latest, and dealing with a large instance full
+                of customisations, or having inherited the instance from a predecessor, perhaps with little
+                documentation, can make the prospect of upgrading a bit more daunting.</p>
+            </div>
+
+            <p>
+              <a class="more highlight" href="../Revenue365/modern/getting-started/upgrading/">Read More &gt;</a>
+            </p>
+
+
+
+            <h3><a href="../Revenue365/modern/admin/" class="highlight">Admin Guide</a></h3>
+            <div class="tags">
+
+              <a class="tag-link highlight" href="../Revenue365/modern/admin/">Admin</a>
+
+            </div>
+
+
+
+            <div class="paragraph">
+              <p>This admin guide provides an overview features and functionality about the Revenue 365 application to
+                administrator. Admin can do customisations as per their requirements.</p>
+            </div>
+
+            <p>
+              <a class="more highlight" href="../Revenue365/modern/admin/">Read More &gt;</a>
+            </p>
+            <h3><a href="./Guestuser/index.html" class="highlight">Revenue 365 Guest User.</a></h3>
+            <div class="paragraph">
+              <p></p>
+            </div>
+
+            <p>
+              <a class="more highlight" href="./Guestuser/index.html">Read More
+                &gt;</a>
+            </p>
+            <h3><a href="/Revenue365/mailbox-configuration/" class="highlight">Ticket Mailbox Power Automate
+                configuration</a></h3>
+            <div class="paragraph">
+              <p></p>
+            </div>
+
+            <p>
+              <a class="more highlight" href="/Revenue365/mailbox-configuration/">Read More &gt;</a>
+            </p>
+          </div>
+
+        </div>
+        <div class="home-recently-edited">
+          <h2>Recently Edited</h2>
+          <h4 class="hd">Documentation Pages</h4>
+          <div class="edit_wrap">
+
+
+            <ul>
+
+              <li>
+                <h4 class="">
                   <a href="./Custom-level-Permission/" class="highlight">Custom Level Permissions</a>
-                  
+
                 </h4>
-                
-  
-     </li>
- 
- 
- </ul>
- 
- 
- 
- </div>
- 
+
+
+              </li>
+
+
+            </ul>
+
+
+
+          </div>
+
+        </div>
       </div>
- </div>
-</div>
+    </div>
 
   </section>
 
@@ -440,13 +450,14 @@
 
 
   <div id="footer-container"></div>
-<script src="/footer/index.js"></script>
+  <script src="/footer/index.js"></script>
 
 
 
   <script src="../js/script.min.js"></script>
   <script src="../js/header-footer.js"></script>
 
- <script src="/js/plus-toggle.js"></script></body>
+  <script src="/js/plus-toggle.js"></script>
+</body>
 
 </html>
