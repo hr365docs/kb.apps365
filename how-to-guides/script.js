@@ -1,4 +1,3 @@
-
 (function () {
     "use strict";
 
@@ -14,110 +13,60 @@
         batchSize: 4
     };
 
-    // Existing HTML page containing website header/footer
-    const LAYOUT_SOURCE =
-        "/sharepoint-helpdesk/index.html";
-
     const PRODUCTS = {
         helpdesk: {
             name: "Helpdesk 365",
-            routes: [
-                "sharepoint-helpdesk",
-                "helpdesk-365",
-                "helpdesk"
-            ],
-            keywords: [
-                "helpdesk 365",
-                "helpdesk",
-                "help desk"
-            ],
-            folders: [
-                "main/helpdesk/",
-                "main/helpdesk-365/",
-                "main/HD/"
-            ]
+            routes: ["sharepoint-helpdesk", "helpdesk-365", "helpdesk"],
+            keywords: ["helpdesk 365", "helpdesk", "help desk"],
+            folders: ["main/helpdesk/", "main/helpdesk-365/", "main/HD/"]
         },
-
         onboarding: {
             name: "Employee Onboarding 365",
-            routes: [
-                "sharepoint-employee-onboarding",
-                "employee-onboarding",
-                "onboarding"
-            ],
-            keywords: [
-                "employee onboarding",
-                "onboarding 365",
-                "onboarding"
-            ],
-            folders: [
-                "main/onboarding/",
-                "main/employee-onboarding/"
-            ]
+            routes: ["sharepoint-employee-onboarding", "employee-onboarding", "onboarding"],
+            keywords: ["employee onboarding", "onboarding 365", "onboarding"],
+            folders: ["main/onboarding/", "main/employee-onboarding/"]
         },
-
         hrms: {
             name: "HR365 HRMS",
-            routes: [
-                "HRMS365",
-                "HRMS-HR365",
-                "hrms"
-            ],
-            keywords: [
-                "hrms",
-                "hr365"
-            ],
-            folders: [
-                "main/hrms/",
-                "main/HRMS/"
-            ]
+            routes: ["HRMS365", "HRMS-HR365", "hrms"],
+            keywords: ["hrms", "hr365"],
+            folders: ["main/hrms/", "main/HRMS/"]
         },
-
         asset: {
             name: "Asset 365",
             routes: [
+                "asset-management-365",
                 "asset-management",
-                "asset-365"
+                "asset-365",
+                "asset365",
+                "asset"
             ],
             keywords: [
+                "asset management 365",
+                "asset management",
                 "asset 365",
                 "asset365"
             ],
             folders: [
                 "main/asset/",
-                "main/Asset/"
+                "main/Asset/",
+                "main/asset-365/",
+                "main/asset-management/",
+                "main/Asset-Management/",
+                "main/AM/"
             ]
         },
-
         expense: {
             name: "Expense 365",
-            routes: [
-                "expense-management",
-                "expense-365"
-            ],
-            keywords: [
-                "expense 365",
-                "expense365"
-            ],
-            folders: [
-                "main/expense/",
-                "main/Expense/"
-            ]
+            routes: ["expense-management", "expense-365"],
+            keywords: ["expense 365", "expense365"],
+            folders: ["main/expense/", "main/Expense/"]
         },
-
         recruitment: {
             name: "Recruitment Management 365",
-            routes: [
-                "recruitment-management",
-                "recruitment"
-            ],
-            keywords: [
-                "recruitment management 365",
-                "recruitment 365"
-            ],
-            folders: [
-                "main/recruitment/"
-            ]
+            routes: ["recruitment-management", "recruitment"],
+            keywords: ["recruitment management 365", "recruitment 365"],
+            folders: ["main/recruitment/"]
         }
     };
 
@@ -128,149 +77,28 @@
     const $ = id => document.getElementById(id);
 
     const elements = {
+        main: document.querySelector(".how-to-section"),
+        headerBox: document.querySelector(".how-to-header"),
+        toolbar: document.querySelector(".how-to-toolbar"),
         cards: $("articlesContainer"),
         search: $("articleSearch"),
         count: $("articleCount"),
         empty: $("emptyMessage"),
         emptyDescription: $("emptyDescription"),
         title: $("pageTitle"),
-        description: $("pageDescription"),
-        modal: $("articleModal"),
-        modalTitle: $("modalTitle"),
-        frame: $("articleFrame"),
-        close: $("closeModal")
+        description: $("pageDescription")
     };
+
+    // Create full-page article view container inside <main>
+    const articleView = document.createElement("div");
+    articleView.id = "fullArticleView";
+    articleView.hidden = true;
+    elements.main.appendChild(articleView);
 
     let articles = [];
     let loading = false;
-    let previousFocus = null;
 
-    const normalize = value =>
-        String(value || "").trim().toLowerCase();
-
-    // ========================================
-    // COMMON HEADER AND FOOTER
-    // ========================================
-
-    function fixResourceURLs(element, sourceURL) {
-        const attributes = ["href", "src", "poster"];
-
-        const nodes = [
-            element,
-            ...element.querySelectorAll("*")
-        ];
-
-        nodes.forEach(node => {
-            attributes.forEach(attribute => {
-                const value = node.getAttribute(attribute);
-
-                if (!value) return;
-
-                if (
-                    value.startsWith("#") ||
-                    /^(data:|javascript:)/i.test(value)
-                ) {
-                    return;
-                }
-
-                try {
-                    const absolute = new URL(
-                        value,
-                        sourceURL
-                    );
-
-                    if (
-                        absolute.protocol === "http:" ||
-                        absolute.protocol === "https:"
-                    ) {
-                        node.setAttribute(
-                            attribute,
-                            absolute.href
-                        );
-                    }
-                } catch (error) {
-                    // Ignore invalid URLs
-                }
-            });
-        });
-    }
-
-    async function loadSharedLayout() {
-        try {
-            const sourceURL = new URL(
-                LAYOUT_SOURCE,
-                window.location.origin
-            );
-
-            const response = await fetch(sourceURL.href);
-
-            if (!response.ok) {
-                throw new Error(
-                    "Layout HTTP " + response.status
-                );
-            }
-
-            const html = await response.text();
-
-            const doc = new DOMParser().parseFromString(
-                html,
-                "text/html"
-            );
-
-            const header = doc.querySelector("header");
-            const footer = doc.querySelector("footer");
-
-            const headerContainer =
-                $("header-container");
-
-            const footerContainer =
-                $("footer-container");
-
-            if (header && headerContainer) {
-                const copy = document.importNode(
-                    header,
-                    true
-                );
-
-                fixResourceURLs(copy, sourceURL.href);
-
-                headerContainer.replaceChildren(copy);
-            } else {
-                console.warn(
-                    "Shared header markup not found."
-                );
-            }
-
-            if (footer && footerContainer) {
-                const copy = document.importNode(
-                    footer,
-                    true
-                );
-
-                fixResourceURLs(copy, sourceURL.href);
-
-                footerContainer.replaceChildren(copy);
-            } else {
-                console.warn(
-                    "Shared footer markup not found."
-                );
-            }
-
-            console.log(
-                "Shared layout loaded:",
-                {
-                    header: !!header,
-                    footer: !!footer
-                }
-            );
-
-        } catch (error) {
-            console.error(
-                "Shared header/footer error:",
-                error
-            );
-        }
-    }
+    const normalize = value => String(value || "").trim().toLowerCase();
 
     // ========================================
     // PRODUCT DETECTION
@@ -278,58 +106,32 @@
 
     function matchProduct(value) {
         const text = normalize(value);
-
         if (PRODUCTS[text]) return text;
 
-        for (const [key, product] of
-            Object.entries(PRODUCTS)) {
-
-            if (product.routes.some(route =>
-                text.includes(normalize(route))
-            )) {
+        for (const [key, product] of Object.entries(PRODUCTS)) {
+            if (product.routes.some(route => text.includes(normalize(route)))) {
                 return key;
             }
         }
-
         return null;
     }
 
     function detectProduct() {
-        const params = new URLSearchParams(
-            window.location.search
-        );
+        const params = new URLSearchParams(window.location.search);
+        const product = params.get("product") || params.get("source");
+        if (product) return matchProduct(product);
 
-        // Explicit product takes priority
-        const product = params.get("product");
-
-        if (product) {
-            return matchProduct(product);
-        }
-
-        const source = params.get("source");
-
-        if (source) {
-            return matchProduct(source);
-        }
-
-        // Current URL
-        const current = matchProduct(
-            window.location.pathname
-        );
-
+        const current = matchProduct(window.location.pathname);
         if (current) return current;
 
-        // Same-origin referring page
         if (document.referrer) {
             try {
                 const ref = new URL(document.referrer);
-
                 if (ref.origin === window.location.origin) {
                     return matchProduct(ref.pathname);
                 }
-            } catch (error) {}
+            } catch (error) { }
         }
-
         return null;
     }
 
@@ -337,23 +139,14 @@
 
     function updateHeading() {
         if (!CURRENT_PRODUCT) {
-            elements.title.textContent =
-                "How-to Guides";
-
-            elements.description.textContent =
-                "Select a product to view its guides.";
-
+            elements.title.textContent = "How-to Guides";
+            elements.description.textContent = "Select a product to view its guides.";
             return;
         }
-
         const product = PRODUCTS[CURRENT_PRODUCT];
-
-        elements.title.textContent =
-            product.name + " How-to Guides";
-
+        elements.title.textContent = product.name + " How-to Guides";
         elements.description.textContent =
-            "Step-by-step tutorials, setup guides, " +
-            "and product documentation.";
+            "Step-by-step tutorials, setup guides, and product documentation.";
     }
 
     // ========================================
@@ -361,9 +154,7 @@
     // ========================================
 
     function encodePath(path) {
-        return path.split("/")
-            .map(encodeURIComponent)
-            .join("/");
+        return path.split("/").map(encodeURIComponent).join("/");
     }
 
     function rawURL(path) {
@@ -376,21 +167,34 @@
         );
     }
 
+    function fixResourceURLs(element, sourceURL) {
+        const attributes = ["href", "src", "poster"];
+        const nodes = [element, ...element.querySelectorAll("*")];
+
+        nodes.forEach(node => {
+            attributes.forEach(attribute => {
+                const value = node.getAttribute(attribute);
+                if (!value || value.startsWith("#") || /^(data:|javascript:)/i.test(value)) {
+                    return;
+                }
+                try {
+                    const absolute = new URL(value, sourceURL);
+                    if (absolute.protocol === "http:" || absolute.protocol === "https:") {
+                        node.setAttribute(attribute, absolute.href);
+                    }
+                } catch (error) { }
+            });
+        });
+    }
+
     function fallbackTitle(path) {
-        return path.split("/").pop()
-            .replace(/\.html?$/i, "")
-            .replace(/[-_]/g, " ");
+        return path.split("/").pop().replace(/\.html?$/i, "").replace(/[-_]/g, " ");
     }
 
     function formatDate(value) {
         if (!value) return "Date unavailable";
-
         const date = new Date(value);
-
-        if (!Number.isFinite(date.getTime())) {
-            return "Date unavailable";
-        }
-
+        if (!Number.isFinite(date.getTime())) return "Date unavailable";
         return date.toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
@@ -403,45 +207,27 @@
     // ========================================
 
     function readBalancedObject(text, start) {
-        let depth = 0;
-        let quoted = false;
-        let escaped = false;
-
+        let depth = 0, quoted = false, escaped = false;
         for (let i = start; i < text.length; i++) {
             const char = text[i];
-
             if (quoted) {
-                if (escaped) {
-                    escaped = false;
-                } else if (char === "\\") {
-                    escaped = true;
-                } else if (char === '"') {
-                    quoted = false;
-                }
+                if (escaped) escaped = false;
+                else if (char === "\\") escaped = true;
+                else if (char === '"') quoted = false;
                 continue;
             }
-
-            if (char === '"') {
-                quoted = true;
-            } else if (char === "{") {
-                depth++;
-            } else if (char === "}") {
+            if (char === '"') quoted = true;
+            else if (char === "{") depth++;
+            else if (char === "}") {
                 depth--;
-
-                if (depth === 0) {
-                    return text.slice(start, i + 1);
-                }
+                if (depth === 0) return text.slice(start, i + 1);
             }
         }
-
         return null;
     }
 
     function parseArticleData(doc) {
-        const metadata = doc.getElementById(
-            "article-data"
-        );
-
+        const metadata = doc.getElementById("article-data");
         if (metadata) {
             try {
                 return JSON.parse(metadata.textContent);
@@ -450,17 +236,10 @@
             }
         }
 
-        // Existing ArticleData assignment fallback.
-        // Supports strict JSON object literals and
-        // JSON.stringify-compatible string values.
-
         for (const script of doc.querySelectorAll("script")) {
             if (script.src) continue;
-
             const text = script.textContent || "";
-
             const match = /\bArticleData\s*=\s*/.exec(text);
-
             if (!match) continue;
 
             const start = match.index + match[0].length;
@@ -468,64 +247,36 @@
 
             try {
                 if (remaining.startsWith("{")) {
-                    const raw = readBalancedObject(
-                        remaining,
-                        0
-                    );
-
+                    const raw = readBalancedObject(remaining, 0);
                     if (raw) return JSON.parse(raw);
                 }
-
                 if (remaining.startsWith('"')) {
-                    // Parse a quoted JSON string safely
-                    let end = 1;
-                    let escaped = false;
-
+                    let end = 1, escaped = false;
                     for (; end < remaining.length; end++) {
                         const c = remaining[end];
-
-                        if (escaped) {
-                            escaped = false;
-                        } else if (c === "\\") {
-                            escaped = true;
-                        } else if (c === '"') {
-                            break;
-                        }
+                        if (escaped) escaped = false;
+                        else if (c === "\\") escaped = true;
+                        else if (c === '"') break;
                     }
-
-                    const str = JSON.parse(
-                        remaining.slice(0, end + 1)
-                    );
-
+                    const str = JSON.parse(remaining.slice(0, end + 1));
                     return JSON.parse(str);
                 }
             } catch (error) {
-                console.warn(
-                    "Could not parse ArticleData."
-                );
+                console.warn("Could not parse ArticleData.");
             }
         }
-
         return {};
     }
 
     function getMeta(doc, name) {
-        const meta = Array.from(
-            doc.querySelectorAll("meta")
-        ).find(item =>
-            item.getAttribute("name") === name ||
-            item.getAttribute("property") === name
+        const meta = Array.from(doc.querySelectorAll("meta")).find(
+            item => item.getAttribute("name") === name || item.getAttribute("property") === name
         );
-
         return meta?.getAttribute("content") || "";
     }
 
     function parseArticle(path, html) {
-        const doc = new DOMParser().parseFromString(
-            html,
-            "text/html"
-        );
-
+        const doc = new DOMParser().parseFromString(html, "text/html");
         const data = parseArticleData(doc);
 
         const title =
@@ -542,27 +293,16 @@
             getMeta(doc, "date") ||
             "";
 
-        const text =
-            (doc.querySelector("article") || doc.body)
-                ?.textContent || "";
-
-        const words = text.trim()
-            .split(/\s+/)
-            .filter(Boolean).length;
-
-        const estimatedTime = Math.max(
-            1,
-            Math.ceil(words / 225)
-        );
+        const text = (doc.querySelector("article") || doc.body)?.textContent || "";
+        const words = text.trim().split(/\s+/).filter(Boolean).length;
+        const estimatedTime = Math.max(1, Math.ceil(words / 225));
 
         return {
             path,
             html,
             title: String(title).trim(),
             date,
-            readTime:
-                parseInt(data.readTime, 10) ||
-                estimatedTime,
+            readTime: parseInt(data.readTime, 10) || estimatedTime,
             category: data.badge || "How-to",
             description:
                 data.lede ||
@@ -580,46 +320,25 @@
     // ========================================
 
     function articleProduct(article) {
-        // Explicit product is authoritative
-        if (article.product) {
-            return matchProduct(article.product);
-        }
+        if (article.product) return matchProduct(article.product);
 
-        const metadata = normalize(
-            article.sidebarApp + " " +
-            article.crumbApp
-        );
-
-        for (const [key, product] of
-            Object.entries(PRODUCTS)) {
-
-            if (product.keywords.some(keyword =>
-                metadata.includes(normalize(keyword))
-            )) {
+        const metadata = normalize(article.sidebarApp + " " + article.crumbApp);
+        for (const [key, product] of Object.entries(PRODUCTS)) {
+            if (product.keywords.some(keyword => metadata.includes(normalize(keyword)))) {
                 return key;
             }
         }
 
         const path = normalize(article.path);
-
-        for (const [key, product] of
-            Object.entries(PRODUCTS)) {
-
-            if (product.folders.some(folder =>
-                path.startsWith(normalize(folder))
-            )) {
+        for (const [key, product] of Object.entries(PRODUCTS)) {
+            if (product.folders.some(folder => path.startsWith(normalize(folder)))) {
                 return key;
             }
         }
 
         const title = normalize(article.title);
-
-        for (const [key, product] of
-            Object.entries(PRODUCTS)) {
-
-            if (product.keywords.some(keyword =>
-                title.includes(normalize(keyword))
-            )) {
+        for (const [key, product] of Object.entries(PRODUCTS)) {
+            if (product.keywords.some(keyword => title.includes(normalize(keyword)))) {
                 return key;
             }
         }
@@ -628,7 +347,7 @@
     }
 
     // ========================================
-    // CARD CREATION
+    // CARD CREATION & RENDERING
     // ========================================
 
     function createCard(article) {
@@ -645,10 +364,7 @@
         const description = document.createElement("p");
         description.className = "how-to-description";
         description.textContent = article.description;
-
-        if (!article.description) {
-            description.hidden = true;
-        }
+        if (!article.description) description.hidden = true;
 
         const footer = document.createElement("div");
         footer.className = "how-to-card-footer";
@@ -657,12 +373,10 @@
         meta.className = "how-to-meta";
 
         const date = document.createElement("span");
-        date.textContent =
-            "📅 " + formatDate(article.date);
+        date.textContent = "📅 " + formatDate(article.date);
 
         const time = document.createElement("span");
-        time.textContent =
-            "◷ " + article.readTime + " min read";
+        time.textContent = "◷ " + article.readTime + " min read";
 
         meta.append(date, time);
 
@@ -670,229 +384,240 @@
         button.type = "button";
         button.className = "how-to-read";
         button.textContent = "Read Article →";
-
-        button.addEventListener("click", () => {
-            openArticle(article);
-        });
+        button.addEventListener("click", () => openArticle(article, true));
 
         footer.append(meta, button);
-
-        card.append(
-            badge,
-            title,
-            description,
-            footer
-        );
+        card.append(badge, title, description, footer);
 
         return card;
     }
-
-    // ========================================
-    // CARD RENDERING
-    // ========================================
 
     function renderArticles() {
         const query = normalize(elements.search.value);
 
         const filtered = articles.filter(article => {
-            if (articleProduct(article) !== CURRENT_PRODUCT) {
-                return false;
-            }
-
+            if (articleProduct(article) !== CURRENT_PRODUCT) return false;
             const text = normalize(
-                article.title + " " +
-                article.description + " " +
-                article.category
+                article.title + " " + article.description + " " + article.category
             );
-
             return text.includes(query);
         });
 
-        const fragment =
-            document.createDocumentFragment();
-
-        filtered.forEach(article => {
-            fragment.appendChild(createCard(article));
-        });
+        const fragment = document.createDocumentFragment();
+        filtered.forEach(article => fragment.appendChild(createCard(article)));
 
         elements.cards.replaceChildren(fragment);
-
-        elements.empty.hidden =
-            loading || filtered.length > 0;
+        elements.empty.hidden = loading || filtered.length > 0;
 
         elements.count.textContent = loading
             ? filtered.length + " guides loaded..."
             : filtered.length + " How-to Guides Found";
 
         if (!loading && filtered.length === 0) {
-            elements.emptyDescription.textContent =
-                query
-                    ? "Try another search keyword."
-                    : "No matching product guides found.";
+            elements.emptyDescription.textContent = query
+                ? "Try another search keyword."
+                : "No matching product guides found.";
         }
     }
 
     // ========================================
-    // ARTICLE VIEWER
+    // FULL-PAGE ARTICLE VIEW (NO POPUP)
     // ========================================
 
-    function openArticle(article) {
-        previousFocus = document.activeElement;
+    function openArticle(article, pushHistory = true) {
+        const doc = new DOMParser().parseFromString(article.html, "text/html");
+        const directory = article.path.substring(0, article.path.lastIndexOf("/") + 1);
+        const baseHref = rawURL(directory);
 
-        elements.modalTitle.textContent =
-            article.title;
+        // 1. Remove any previous article-specific styles
+        document.querySelectorAll("[data-dynamic-article-style]").forEach(el => el.remove());
 
-        const doc = new DOMParser().parseFromString(
-            article.html,
-            "text/html"
-        );
+        // 2. Import <style> and article <link rel="stylesheet"> from the fetched HTML <head>
+        doc.querySelectorAll("head style, head link[rel='stylesheet']").forEach(tag => {
+            const href = tag.getAttribute("href") || "";
+            if (/bootstrap|themify|style\.min\.css/i.test(href)) return;
 
-        const directory = article.path.substring(
-            0,
-            article.path.lastIndexOf("/") + 1
-        );
+            const copy = document.importNode(tag, true);
+            if (copy.tagName === "LINK" && href) {
+                fixResourceURLs(copy, baseHref);
+            }
+            copy.setAttribute("data-dynamic-article-style", "true");
+            document.head.appendChild(copy);
+        });
 
-        const base = doc.createElement("base");
-        base.href = rawURL(directory);
+        // 3. Extract main article body without duplicating external header/footer
+        const contentSource =
+            doc.querySelector("main") ||
+            doc.querySelector("article") ||
+            doc.body;
 
-        doc.querySelectorAll("base").forEach(
-            item => item.remove()
-        );
+        const clonedContent = document.importNode(contentSource, true);
 
-        doc.head.prepend(base);
+        // Remove duplicate header/footer/navbar, oversized logos, and the "On this page" / "Applies to" sidebar
+        clonedContent
+            .querySelectorAll(
+                "header, footer, nav.navbar, aside, .kb-sidebar, .article-sidebar, [class*='toc'], [class*='on-this-page'], [class*='assistant'], img[src*='app365.png'], img[src*='apps365']"
+            )
+            .forEach(el => el.remove());
 
-        elements.frame.srcdoc =
-            "<!DOCTYPE html>\n" +
-            doc.documentElement.outerHTML;
+        // Remove the "How-to · 5 min read · Updated ..." metadata line
+        clonedContent
+            .querySelectorAll(".kb-meta, .article-meta, [class*='meta']")
+            .forEach(el => {
+                if (/min read|updated/i.test(el.textContent)) {
+                    el.remove();
+                }
+            });
 
-        elements.modal.hidden = false;
-        document.body.style.overflow = "hidden";
+        // Fallback cleanup by text in case the bottom block uses generic <div> tags
+        clonedContent.querySelectorAll("div, section").forEach(el => {
+            const text = (el.textContent || "").trim();
+            if (
+                text.startsWith("On this page") &&
+                text.includes("Applies to")
+            ) {
+                el.remove();
+            }
+        });
 
-        elements.close.focus();
-    }
+        // Fix relative image/link URLs so article screenshots load from GitHub
+        fixResourceURLs(clonedContent, baseHref);
 
-    function closeArticle() {
-        elements.modal.hidden = true;
-        elements.frame.removeAttribute("srcdoc");
-        document.body.style.overflow = "";
+        // 4. Back button bar
+        const navBar = document.createElement("div");
+        navBar.className = "article-back-bar";
 
-        if (previousFocus?.isConnected) {
-            previousFocus.focus();
+        const backBtn = document.createElement("button");
+        backBtn.type = "button";
+        backBtn.className = "how-to-read";
+        backBtn.textContent = "← Back to All Guides";
+        backBtn.addEventListener("click", () => closeArticle(true));
+        navBar.appendChild(backBtn);
+
+        // 5. Render directly inside main page container
+        articleView.replaceChildren(navBar, clonedContent);
+
+        // Hide guide list & show full article
+        elements.headerBox.hidden = true;
+        elements.toolbar.hidden = true;
+        elements.cards.hidden = true;
+        elements.empty.hidden = true;
+        articleView.hidden = false;
+
+        document.title = article.title + " | Apps365";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        if (pushHistory) {
+            const url = new URL(window.location.href);
+            url.searchParams.set("article", article.path);
+            window.history.pushState({ articlePath: article.path }, "", url);
         }
     }
 
-    elements.close.addEventListener(
-        "click",
-        closeArticle
-    );
+    function closeArticle(pushHistory = true) {
+        document.querySelectorAll("[data-dynamic-article-style]").forEach(el => el.remove());
 
-    elements.modal.addEventListener("click", event => {
-        if (event.target === elements.modal) {
-            closeArticle();
+        articleView.hidden = true;
+        articleView.replaceChildren();
+
+        elements.headerBox.hidden = false;
+        elements.toolbar.hidden = false;
+        elements.cards.hidden = false;
+        renderArticles();
+
+        document.title = "How-to Guides | Apps365";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+
+        if (pushHistory) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("article");
+            window.history.pushState({}, "", url);
+        }
+    }
+
+    // Handle browser Back/Forward buttons
+    window.addEventListener("popstate", () => {
+        const params = new URLSearchParams(window.location.search);
+        const articlePath = params.get("article");
+        if (articlePath) {
+            const found = articles.find(a => a.path === articlePath);
+            if (found) openArticle(found, false);
+        } else {
+            closeArticle(false);
         }
     });
 
-    document.addEventListener("keydown", event => {
-        if (
-            event.key === "Escape" &&
-            !elements.modal.hidden
-        ) {
-            closeArticle();
-        }
-    });
-
-    elements.search.addEventListener(
-        "input",
-        renderArticles
-    );
+    elements.search.addEventListener("input", renderArticles);
 
     // ========================================
     // GITHUB LOADER
     // ========================================
 
     async function fetchArticle(file) {
-        const response = await fetch(
-            rawURL(file.path)
-        );
-
-        if (!response.ok) {
-            throw new Error(
-                "Failed to fetch " + file.path
-            );
-        }
-
-        return parseArticle(
-            file.path,
-            await response.text()
-        );
+        const response = await fetch(rawURL(file.path));
+        if (!response.ok) throw new Error("Failed to fetch " + file.path);
+        return parseArticle(file.path, await response.text());
     }
 
     async function loadArticles() {
         if (!CURRENT_PRODUCT) {
-            elements.count.textContent =
-                "Product not identified.";
-
+            elements.count.textContent = "Product not identified.";
             elements.empty.hidden = false;
-
             elements.emptyDescription.textContent =
-                "Use ?product=helpdesk, " +
-                "?product=onboarding, or another product.";
-
+                "Use ?product=helpdesk, ?product=onboarding, or another product.";
             return;
         }
 
         loading = true;
-
         elements.count.textContent =
-            "Loading " +
-            PRODUCTS[CURRENT_PRODUCT].name +
-            " guides...";
+            "Loading " + PRODUCTS[CURRENT_PRODUCT].name + " guides...";
+
+        const requestedArticle = new URLSearchParams(window.location.search).get("article");
 
         try {
-            const treeURL =
-                "https://api.github.com/repos/" +
-                GITHUB.owner + "/" +
-                GITHUB.repo +
-                "/git/trees/" +
-                GITHUB.branch +
-                "?recursive=1";
-
-            const response = await fetch(treeURL);
-
-            if (!response.ok) {
-                throw new Error(
-                    "GitHub HTTP " + response.status
-                );
-            }
-
-            const data = await response.json();
-
-            if (data.truncated) {
-                throw new Error(
-                    "Incomplete repository file tree."
-                );
-            }
-
-            const files = data.tree.filter(file =>
-                file.type === "blob" &&
-                file.path.startsWith(GITHUB.folder) &&
-                /\.html?$/i.test(file.path)
+            // 1. Fetch all branches in the repo automatically
+            const branchesRes = await fetch(
+                `https://api.github.com/repos/${GITHUB.owner}/${GITHUB.repo}/branches`
             );
+            const branches = branchesRes.ok
+                ? (await branchesRes.json()).map(b => b.name)
+                : [GITHUB.branch];
+
+            let allFiles = [];
+
+            for (const branch of branches) {
+                const treeURL =
+                    `https://api.github.com/repos/${GITHUB.owner}/${GITHUB.repo}/git/trees/${branch}?recursive=1`;
+                const response = await fetch(treeURL);
+                if (!response.ok) continue;
+
+                const data = await response.json();
+                const htmlFiles = (data.tree || [])
+                    .filter(f => f.type === "blob" && /\.html?$/i.test(f.path))
+                    .map(f => ({ ...f, branch }));
+
+                allFiles.push(...htmlFiles);
+            }
+
+            // Deduplicate by file path (preferring main branch)
+            const seen = new Set();
+            const files = allFiles.filter(f => {
+                if (seen.has(f.path)) return false;
+                seen.add(f.path);
+                return true;
+            });
 
             let failed = 0;
 
-            for (
-                let i = 0;
-                i < files.length;
-                i += GITHUB.batchSize
-            ) {
-                const batch = files.slice(
-                    i,
-                    i + GITHUB.batchSize
-                );
-
+            for (let i = 0; i < files.length; i += GITHUB.batchSize) {
+                const batch = files.slice(i, i + GITHUB.batchSize);
                 const results = await Promise.allSettled(
-                    batch.map(fetchArticle)
+                    batch.map(async file => {
+                        const url = `https://raw.githubusercontent.com/${GITHUB.owner}/${GITHUB.repo}/${file.branch}/${encodePath(file.path)}`;
+                        const res = await fetch(url);
+                        if (!res.ok) throw new Error("Failed: " + file.path);
+                        return parseArticle(file.path, await res.text());
+                    })
                 );
 
                 results.forEach(result => {
@@ -900,39 +625,33 @@
                         articles.push(result.value);
                     } else {
                         failed++;
-                        console.warn(result.reason);
                     }
                 });
 
-                articles.sort((a, b) =>
-                    (Date.parse(b.date) || 0) -
-                    (Date.parse(a.date) || 0)
-                );
+                articles.sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
 
-                renderArticles();
+                if (requestedArticle && articleView.hidden) {
+                    const match = articles.find(a => a.path === requestedArticle);
+                    if (match) {
+                        openArticle(match, false);
+                        continue;
+                    }
+                }
+
+                if (articleView.hidden) renderArticles();
             }
 
             loading = false;
-            renderArticles();
+            if (articleView.hidden) renderArticles();
 
             if (failed) {
-                elements.count.textContent +=
-                    " (" + failed + " failed)";
+                elements.count.textContent += " (" + failed + " failed)";
             }
-
         } catch (error) {
             loading = false;
-
-            console.error("GitHub loader:", error);
-
-            elements.count.textContent =
-                "Unable to load articles: " +
-                error.message;
-
+            elements.count.textContent = "Unable to load articles: " + error.message;
             elements.empty.hidden = false;
-
-            elements.emptyDescription.textContent =
-                "Check GitHub API access and file paths.";
+            elements.emptyDescription.textContent = "Check GitHub repository access.";
         }
     }
 
@@ -941,11 +660,5 @@
     // ========================================
 
     updateHeading();
-
-    // Header and footer load independently
-    loadSharedLayout();
-
-    // Articles load independently
     loadArticles();
-
 })();

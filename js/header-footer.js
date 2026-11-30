@@ -372,33 +372,26 @@ style.innerHTML = `
 document.head.appendChild(style);
 
 // Inject Apps365 AI Assistant Chat Widget
-// Inject Apps365 AI Assistant Chat Widget (CSS, HTML, and JS)
 window.addEventListener("DOMContentLoaded", () => {
   if (document.getElementById("cw-widget")) return;
 
-// 3. Load Widget JS (after HTML is in the DOM)
-  if (!document.getElementById("cw-widget-js")) {
-    const widgetJs = document.createElement("script");
-    widgetJs.id = "cw-widget-js";
-    widgetJs.type = "module";
-    widgetJs.src = "/ChatWidget/widget.js";
-    document.body.appendChild(widgetJs);
-  }
+  const basePath = "/ChatWidget"; // Root-relative path so it works on all nested product pages
+
   // 1. Load Widget CSS
   if (!document.getElementById("cw-widget-css")) {
     const widgetCss = document.createElement("link");
     widgetCss.id = "cw-widget-css";
     widgetCss.rel = "stylesheet";
-    widgetCss.href = "/ChatWidget/widget.css";
+    widgetCss.href = `${basePath}/widget.css`;
     document.head.appendChild(widgetCss);
   }
 
-  // 2. Inject Widget HTML
+  // 2. Inject Exact Widget HTML from index.html
   const chatWidgetHTML = `
     <div id="webchat" class="cw-webchat-host" aria-hidden="true"></div>
+
     <button id="cw-fab" class="cw-fab" aria-label="Open chat" aria-expanded="false">
-      <img class="cw-fab-logo cw-fab-icon-chat" src="https://ik.imagekit.io/zn4au2jftpm5/CLAILogo.svg" alt="Apps365"
-        aria-hidden="true" />
+      <img class="cw-fab-logo cw-fab-icon-chat" data-brand-logo src="https://ik.imagekit.io/zn4au2jftpm5/CLAILogo.svg" alt="Apps365" aria-hidden="true" />
       <span class="cw-fluent-icon cw-icon-close cw-fab-icon-close" aria-hidden="true"></span>
     </button>
 
@@ -407,13 +400,12 @@ window.addEventListener("DOMContentLoaded", () => {
         <aside id="cw-sidebar" class="cw-sidebar" aria-label="Chat history">
           <div class="cw-sidebar-top">
             <div class="cw-sidebar-brand">
-              <img class="cw-sidebar-brand-logo cw-brand-logo" src="https://ik.imagekit.io/zn4au2jftpm5/CLAILogo.svg"
-                alt="Apps365" />
-              <span class="cw-sidebar-brand-title">Apps365 AI Assistant</span>
+              <img class="cw-sidebar-brand-logo" data-brand-logo src="https://ik.imagekit.io/zn4au2jftpm5/CLAILogo.svg" alt="" aria-hidden="true" />
+              <span id="cw-sidebar-brand-title" class="cw-sidebar-brand-title">APPs 365 AI Assistant</span>
             </div>
             <button id="cw-sidebar-new-chat" class="cw-sidebar-new-btn" type="button">
               <span class="cw-fluent-icon cw-icon-add" aria-hidden="true"></span>
-              Start a New Conversation
+              START A NEW CONVERSATION
             </button>
             <div class="cw-search-wrap">
               <span class="cw-fluent-icon cw-icon-search" aria-hidden="true"></span>
@@ -429,21 +421,21 @@ window.addEventListener("DOMContentLoaded", () => {
         <div class="cw-chat-column">
           <header id="cw-header" class="cw-header">
             <div class="cw-header-left">
-              <button id="cw-sidebar-toggle" class="cw-icon-btn" type="button" aria-label="Toggle sidebar"
-                aria-expanded="true">
+              <button id="cw-sidebar-toggle" class="cw-icon-btn" type="button" aria-label="Toggle sidebar" aria-expanded="true">
                 <span class="cw-fluent-icon cw-icon-panel-open" aria-hidden="true"></span>
                 <span class="cw-fluent-icon cw-icon-panel-closed" aria-hidden="true"></span>
               </button>
-              <button id="cw-move-btn" class="cw-my-btn cw-compact-only" type="button" aria-label="Assistant">
-                <img class="cw-header-logo" src="https://ik.imagekit.io/zn4au2jftpm5/CLAILogo.svg" alt="Apps365">
+              <button id="cw-move-btn" class="cw-icon-btn cw-compact-only" type="button" aria-label="Assistant">
+                <span class="cw-fluent-icon cw-icon-sparkle" aria-hidden="true"></span>
               </button>
+              <div class="cw-header-live-indicator" hidden>
+                <span class="cw-live-dot" aria-hidden="true"></span>
+                <span class="cw-live-text">Live agent</span>
+              </div>
+              <img id="cw-header-logo" class="cw-header-logo" data-brand-logo src="https://ik.imagekit.io/zn4au2jftpm5/CLAILogo.svg" alt="" aria-hidden="true" />
               <span class="cw-header-copy">
-                <span id="cw-header-title" class="cw-header-title">Apps 365 AI Assistant</span>
+                <span id="cw-header-title" class="cw-header-title">APPs 365 AI Assistant</span>
                 <span id="cw-header-subtitle" class="cw-header-subtitle">Your recent conversations</span>
-                <div class="cw-header-live-indicator" hidden>
-                  <span class="cw-live-dot" aria-hidden="true"></span>
-                  <span class="cw-live-text">Connected to live agent</span>
-                </div>
               </span>
             </div>
             <div class="cw-header-actions">
@@ -451,10 +443,6 @@ window.addEventListener("DOMContentLoaded", () => {
                 <span class="cw-end-label-short" aria-hidden="true">End</span>
                 <span class="cw-end-label-full" aria-hidden="true">End Live Chat</span>
               </button>
-              <div class="cw-header-live-indicator cw-expanded-live-indicator" hidden>
-                <span class="cw-live-dot" aria-hidden="true"></span>
-                <span class="cw-live-text">Connected to live agent</span>
-              </div>
               <button id="cw-expand-btn" class="cw-icon-btn" type="button" aria-label="Expand chat">
                 <span class="cw-fluent-icon cw-icon-expand" aria-hidden="true"></span>
                 <span class="cw-fluent-icon cw-icon-collapse" aria-hidden="true"></span>
@@ -476,18 +464,18 @@ window.addEventListener("DOMContentLoaded", () => {
               <div class="cw-quick-replies" aria-label="Suggested questions"></div>
               <div class="cw-composer" id="cw-composer">
                 <div id="cw-file-previews" class="cw-composer-previews" hidden></div>
-                <div class="cw-input-wrap">
-                  <textarea id="cw-input" class="cw-composer-input" rows="1" placeholder="Ask anything"
-                    autocomplete="off"></textarea>
+                <div class="cw-composer-wrap">
+                  <textarea id="cw-input" class="cw-composer-input" rows="1" placeholder="Ask anything" autocomplete="off"></textarea>
                   <button id="cw-attach-btn" class="cw-composer-btn" type="button" aria-label="Attach file">
                     <span class="cw-fluent-icon cw-icon-attach" aria-hidden="true"></span>
                   </button>
-                  <input id="cw-file-input" class="cw-file-input" type="file" multiple
-                    accept="image/*,.pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx" hidden />
+                  <input id="cw-file-input" class="cw-file-input" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx" hidden />
                 </div>
-                <button id="cw-send-btn" class="cw-btn-send" type="button" aria-label="Send message">
-                  <span class="cw-fluent-icon cw-icon-send" aria-hidden="true"></span>
-                </button>
+                <div class="cw-composer-toolbar">
+                  <button id="cw-send-btn" class="cw-btn-send" type="button" aria-label="Send message">
+                    <span class="cw-fluent-icon cw-icon-send" aria-hidden="true"></span>
+                  </button>
+                </div>
               </div>
               <p class="cw-disclaimer">AI-generated content may be incorrect</p>
             </div>
@@ -499,11 +487,31 @@ window.addEventListener("DOMContentLoaded", () => {
 
   document.body.insertAdjacentHTML("beforeend", chatWidgetHTML);
 
-  // 3. Load Widget JS (after HTML is in the DOM)
-  if (!document.getElementById("cw-widget-js")) {
-    const widgetJs = document.createElement("script");
-    widgetJs.id = "cw-widget-js";
-    widgetJs.src = "/path/to/your-chat-widget.js"; // <-- Update this path
-    document.body.appendChild(widgetJs);
+  // 3. Load SDK dependencies in order, then initialize widget.js
+  function loadScript(src, attrs = {}) {
+    return new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${src}"]`);
+      if (existing) {
+        resolve();
+        return;
+      }
+      const script = document.createElement("script");
+      script.src = src;
+      Object.entries(attrs).forEach(([k, v]) => script.setAttribute(k, v));
+      script.onload = resolve;
+      script.onerror = reject;
+      document.body.appendChild(script);
+    });
   }
+
+  Promise.all([
+    loadScript("https://cdn.botframework.com/botframework-webchat/latest/webchat.js"),
+    loadScript("https://cdn.jsdelivr.net/npm/marked/marked.min.js"),
+    loadScript("https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js", {
+      integrity: "sha384-mU1xC5yC2LldSW74Rj1Ax8wPiLw/28V5eh51uKJMlBbRVsOtUYd4xyzNsgIAJARB",
+      crossorigin: "anonymous"
+    })
+  ])
+    .then(() => loadScript(`${basePath}/widget.js`, { type: "module" }))
+    .catch((err) => console.error("Apps365 ChatWidget failed to load dependencies:", err));
 });
