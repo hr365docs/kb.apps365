@@ -337,6 +337,17 @@ style.innerHTML = `
   .ti-panel:before,.ti-folder:before,.ti-cloud:before{
     color: #5637da !important
   }
+    /* Remove the extra '+' sparkle button */
+#cw-move-btn {
+  display: none !important;
+}
+
+/* Hide header logo only when expanded (since the sidebar already displays the logo) */
+.cw-widget.is-expanded #cw-header-logo,
+.cw-widget.cw-expanded #cw-header-logo,
+.cw-widget[data-expanded="true"] #cw-header-logo {
+  display: none !important;
+}
   .text-primary,.text-primary a{
     color:#0b1020 !important;
   }
