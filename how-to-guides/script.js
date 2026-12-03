@@ -71,6 +71,98 @@
     };
 
     // ========================================
+    // INJECT FULL-ARTICLE VW STYLES
+    // ========================================
+
+    if (!document.getElementById("full-article-vw-styles")) {
+        const style = document.createElement("style");
+        style.id = "full-article-vw-styles";
+        style.textContent = `
+            #fullArticleView {
+                 font-size: 1.05vw;
+    line-height: 1.65;
+    color: #1f2937;
+    margin-bottom: 2vw;
+            }
+            #fullArticleView h1 {
+                font-size: 2.1vw;
+                font-weight: 700;
+                margin: 0.6vw 0 1vw;
+                line-height: 1.25;
+            }
+            #fullArticleView h2 {
+                font-size: 1.45vw;
+                font-weight: 700;
+                margin: 1.8vw 0 0.8vw;
+                line-height: 1.3;
+            }
+            #fullArticleView h3 {
+                font-size: 1.2vw;
+                font-weight: 600;
+                margin: 1.3vw 0 0.5vw;
+                line-height: 1.35;
+            }
+            #fullArticleView p,
+            #fullArticleView li,
+            #fullArticleView span,
+            #fullArticleView div {
+                font-size: 1.05vw;
+                line-height: 1.65;
+            }
+            #fullArticleView ul,
+            #fullArticleView ol {
+                padding-left: 1.6vw;
+                margin-bottom: 1.2vw;
+            }
+            #fullArticleView li {
+                margin-bottom: 0.45vw;
+            }
+            #fullArticleView img {
+                max-width: 85%;
+                height: auto;
+                border-radius: 0.5vw;
+                margin: 1vw 0 2vw;
+            }
+            @media (max-width: 768px) {
+                #fullArticleView,
+                #fullArticleView p,
+                #fullArticleView li,
+                #fullArticleView span,
+                #fullArticleView div {
+                    font-size: 3.8vw;
+                    line-height: 1.6;
+                }
+                #fullArticleView h1 {
+                    font-size: 6vw;
+                    margin: 2vw 0 3vw;
+                }
+                #fullArticleView h2 {
+                    font-size: 4.8vw;
+                    margin: 4.5vw 0 2vw;
+                }
+                #fullArticleView h3 {
+                    font-size: 4.2vw;
+                    margin: 3.5vw 0 1.5vw;
+                }
+                #fullArticleView ul,
+                #fullArticleView ol {
+                    padding-left: 5vw;
+                    margin-bottom: 3.5vw;
+                }
+                #fullArticleView li {
+                    margin-bottom: 1.5vw;
+                }
+                #fullArticleView img {
+                    max-width: 100%;
+                    border-radius: 1.5vw;
+                    margin: 3vw 0 5vw;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // ========================================
     // DOM ELEMENTS
     // ========================================
 
@@ -191,17 +283,6 @@
         return path.split("/").pop().replace(/\.html?$/i, "").replace(/[-_]/g, " ");
     }
 
-    function formatDate(value) {
-        if (!value) return "Date unavailable";
-        const date = new Date(value);
-        if (!Number.isFinite(date.getTime())) return "Date unavailable";
-        return date.toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            year: "numeric"
-        });
-    }
-
     // ========================================
     // ARTICLE DATA EXTRACTION
     // ========================================
@@ -293,16 +374,11 @@
             getMeta(doc, "date") ||
             "";
 
-        const text = (doc.querySelector("article") || doc.body)?.textContent || "";
-        const words = text.trim().split(/\s+/).filter(Boolean).length;
-        const estimatedTime = Math.max(1, Math.ceil(words / 225));
-
         return {
             path,
             html,
             title: String(title).trim(),
             date,
-            readTime: parseInt(data.readTime, 10) || estimatedTime,
             category: data.badge || "How-to",
             description:
                 data.lede ||
@@ -369,24 +445,13 @@
         const footer = document.createElement("div");
         footer.className = "how-to-card-footer";
 
-        const meta = document.createElement("div");
-        meta.className = "how-to-meta";
-
-        const date = document.createElement("span");
-        date.textContent = "📅 " + formatDate(article.date);
-
-        const time = document.createElement("span");
-        time.textContent = "◷ " + article.readTime + " min read";
-
-        meta.append(date, time);
-
         const button = document.createElement("button");
         button.type = "button";
         button.className = "how-to-read";
         button.textContent = "Read Article →";
         button.addEventListener("click", () => openArticle(article, true));
 
-        footer.append(meta, button);
+        footer.append(button);
         card.append(badge, title, description, footer);
 
         return card;
@@ -460,14 +525,18 @@
             )
             .forEach(el => el.remove());
 
-        // Remove the "How-to · 5 min read · Updated ..." metadata line
-        clonedContent
-            .querySelectorAll(".kb-meta, .article-meta, [class*='meta']")
-            .forEach(el => {
-                if (/min read|updated/i.test(el.textContent)) {
-                    el.remove();
-                }
-            });
+        // Remove the "How-to · 5 min read · Updated ..." row inside the article view
+        // Remove the "How-to · 5 min read · Updated ..." row inside the article view (leaf/row elements only)
+        clonedContent.querySelectorAll("span, time, small, p, div").forEach(el => {
+            if (el.querySelector("h1, h2, h3, p, ul, ol, img")) return; // Never remove main content containers
+            const text = (el.textContent || "").trim();
+            if (
+                text.length < 80 &&
+                (/\b\d+\s*min\s*read\b/i.test(text) || /\bUpdated\s+\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b/i.test(text))
+            ) {
+                el.remove();
+            }
+        });
 
         // Fallback cleanup by text in case the bottom block uses generic <div> tags
         clonedContent.querySelectorAll("div, section").forEach(el => {
