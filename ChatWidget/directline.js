@@ -3,7 +3,7 @@ import { FLOATING_WIDGET_SOURCE, normalizeConversationSource } from "./conversat
 import { API_BASE_URL } from "./config.js";
 import { state } from "./state.js";
 import { body, input, searchInput } from "./dom.js";
-import { applyUserEmailIdentity, currentUser, extractEmailFromText, userName } from "./identity.js";
+import { applyUserEmailIdentity, currentUser, extractEmailFromText, initializeUserIdentity, userName } from "./identity.js";
 import { getActivityPreview, getConversationKey, loadConversations, queueConversationSave } from "./conversation-store.js";
 import { resetCustomerSession } from "./customer-session.js";
 import { clearMessages, formatDate, showToast } from "./ui-utils.js";
@@ -12,19 +12,25 @@ import { renderHistoryList, updateHeaderForCurrentView } from "./shell.js";
 import { clearPendingFiles, updateSendButton } from "./composer.js";
 import { clearRatingIdleTimer, handleRatingRequest, scheduleRatingIdle } from "./rating.js";
 import { clearLiveAgentEmailGate, handleBotEmailAccepted, handleBotEmailVerified, handleConversationEmailIdentity, isBotEmailVerifiedReply } from "./live-email-gate.js";
-import { clearLiveOutcomeNotice, closeLiveAgent, endLiveAgentSession, restoreLiveAgentSession, startLiveAgentEscalation } from "./live-agent.js";
+import { clearLiveOutcomeNotice, restoreLiveAgentSession, startLiveAgentEscalation, syncLiveChatUi } from "./live-agent.js";
+import { bootstrapSharedConversation, checkpointConversation, clearConversationCheckpoint, getDirectLineTransport, hasActiveLiveChat, reconnectDirectLine, restoreConversationCheckpoint, saveDirectLineTransport } from "./session-continuity.js";
+import { acquireBotStream, releaseBotStreams } from "./cross-tab.js";
+import { getActivityMetadata, getClientMetadata, trackConversationMetadata } from "./client-metadata.js";
 
 let chatStarted = false;
 let webChatInitPromise = null;
 let webChatInitialized = false;
+let connectionGeneration = 0;
 // True once a stored conversation has taken directLine.conversationId, so "New chat"
 // knows it needs a fresh Direct Line conversation (and therefore a fresh id).
 let directLineConversationClaimed = false;
 let replayGuardTimer = null;
+let storeGeneration = 0;
 
 function isDuplicateMessage(activity) {
-  if (!state.isReplayingHistory || !state.currentConversation || !activity.id) return false;
-  return state.currentConversation.messages.some((m) => m.id === activity.id);
+  const conv = state.botConversation || state.currentConversation;
+  if (!conv || !activity.id) return false;
+  return conv.messages.some((m) => m.id === activity.id);
 }
 
 function shouldIgnoreBotMessage(activity) {
@@ -41,12 +47,24 @@ function beginReplayGuard() {
 }
 
 function createStore() {
+  const generation = ++storeGeneration;
   return window.WebChat.createStore({}, () => (next) => (action) => {
+    if (generation !== storeGeneration) return next(action);
     const isReplay = action.payload?.activity?.channelData?.isReplay;
+    if (!isReplay && action.type === "DIRECT_LINE/POST_ACTIVITY" && action.payload?.activity) {
+      const activity = action.payload.activity;
+      action = { ...action, payload: { ...action.payload, activity: {
+        ...activity,
+        channelData: { ...getActivityMetadata(), ...activity.channelData, ...getClientMetadata() },
+      } } };
+    }
+    const viewingBot = !state.botConversation || state.botConversation === state.currentConversation;
+    if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY" &&
+        action.payload?.activity?.type === "event" && !viewingBot) return next(action);
     if (action.type === "DIRECT_LINE/INCOMING_ACTIVITY") {
       const activity = action.payload?.activity;
       if (
-        state.currentConversation &&
+        viewingBot && state.currentConversation &&
         activity?.type === "message" &&
         activity.from?.role !== "user"
       ) {
@@ -80,7 +98,7 @@ function createStore() {
       if (!hasText && attachments.length === 0) return next(action);
 
       handleNewMessage({
-        id: activity.id || "local-" + Date.now(),
+        id: activity.channelData?.cwMessageId || activity.channelData?.clientActivityID || activity.id || crypto.randomUUID(),
         type: "message",
         text: activity.text || "",
         attachments,
@@ -91,6 +109,8 @@ function createStore() {
 
     if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY") {
       const activity = action.payload.activity;
+      const isUserMessage = activity.from?.role === "user" ||
+        (activity.from?.role !== "bot" && !!activity.channelData?.cwMessageId);
       if (
         activity.type === "event" &&
         activity.name === "conversation/ratingRequest"
@@ -119,26 +139,25 @@ function createStore() {
         // This is an outbound-only protocol event.
       } else if (
         activity.type === "message" &&
-        activity.from &&
-        activity.from.role !== "user"
+        activity.from
       ) {
         clearLiveOutcomeNotice();
         handleNewMessage({
-          id: activity.id || "bot-" + Date.now(),
+          id: activity.channelData?.cwMessageId || activity.channelData?.clientActivityID || activity.id || "bot-" + Date.now(),
           type: "message",
           text: activity.text || "",
           attachments: Array.isArray(activity.attachments)
             ? activity.attachments
             : [],
           from: {
-            id: "bot",
-            name: activity.from.name || "Copilot",
-            role: "bot",
+            id: isUserMessage ? state.userId : "bot",
+            name: activity.from.name || (isUserMessage ? userName : "Copilot"),
+            role: isUserMessage ? "user" : "bot",
           },
           timestamp: activity.timestamp || new Date().toISOString(),
         });
         // Fallback only; the liveAgent/emailVerified event is the primary signal.
-        if (isBotEmailVerifiedReply(activity.text)) handleBotEmailVerified();
+        if (!isUserMessage && isBotEmailVerifiedReply(activity.text)) handleBotEmailVerified();
       }
     }
 
@@ -164,10 +183,22 @@ function bindConnectionStatus(dl) {
 export function ensureWebChatInitialized() {
   if (webChatInitialized) return Promise.resolve();
   if (webChatInitPromise) return webChatInitPromise;
+  const generation = connectionGeneration;
+  if (state.botConversation?.conversationId || state.currentConversation?.conversationId) {
+    state.isReconnectingConversation = true;
+    updateSendButton();
+  }
+  const assertCurrentConnection = () => {
+    if (generation !== connectionGeneration) throw new Error("Conversation selection changed while reconnecting");
+  };
 
   webChatInitPromise = Promise.resolve()
     .then(async () => {
       if (webChatInitialized) return;
+      await initializeUserIdentity();
+      await bootstrapSharedConversation();
+      await restoreConversationCheckpoint();
+      assertCurrentConnection();
       if (!window.WebChat) {
         throw new Error("BotFramework WebChat is not loaded.");
       }
@@ -180,7 +211,18 @@ export function ensureWebChatInitialized() {
         state.webchatDiv = freshHost;
       }
       state.webchatDiv.innerHTML = "";
-      const tokenResponse = await fetch(
+      const selectedId = state.botConversation?.conversationId || state.currentConversation?.conversationId;
+      let resumedTransport = selectedId ? getDirectLineTransport(selectedId) : null;
+      let tokenResponse;
+      if (selectedId) {
+        // A saved chat always resumes its original Direct Line ID. Missing or
+        // expired browser tokens are recovered by the authenticated API broker.
+        if (resumedTransport?.conversationId !== selectedId) resumedTransport = null;
+        resumedTransport = await reconnectDirectLine(resumedTransport || { conversationId: selectedId, threadId: selectedId });
+        tokenResponse = resumedTransport;
+        assertCurrentConnection();
+      }
+      if (!tokenResponse) tokenResponse = await fetch(
         `${API_BASE_URL}/api/chat/directline/token`,
         {
           method: "POST",
@@ -214,9 +256,21 @@ export function ensureWebChatInitialized() {
         }
         return responseBody;
       });
+      assertCurrentConnection();
+      const logicalThreadId = state.botConversation?.conversationId || state.currentConversation?.conversationId;
+      const streamId = resumedTransport?.conversationId || tokenResponse.conversationId;
+      const usePolling = state.sharedThreads.has(logicalThreadId) || !await acquireBotStream(streamId);
+      assertCurrentConnection();
       state.directLine = window.WebChat.createDirectLine({
         token: tokenResponse.token,
+        webSocket: !usePolling,
+        ...(resumedTransport ? {
+          conversationId: resumedTransport.conversationId,
+          watermark: resumedTransport.watermark,
+          ...(usePolling ? {} : { streamUrl: tokenResponse.streamUrl }),
+        } : {}),
       });
+      if (resumedTransport) directLineConversationClaimed = true;
       // directLine = window.WebChat.createDirectLine({ domain: "http://localhost:56150/v3/directline",});
       state.store = createStore();
       window.WebChat.renderWebChat(
@@ -224,12 +278,25 @@ export function ensureWebChatInitialized() {
         state.webchatDiv,
       );
       bindConnectionStatus(state.directLine);
+      state.directLine.connectionStatus$?.subscribe((status) => {
+        if (status === 2) {
+          if (!usePolling) void acquireBotStream(state.directLine.conversationId);
+          saveDirectLineTransport();
+          void checkpointConversation();
+        }
+      });
       webChatInitialized = true;
     })
     .catch((error) => {
-      webChatInitPromise = null;
+      if (generation === connectionGeneration) webChatInitPromise = null;
       console.error(error);
       throw error;
+    })
+    .finally(() => {
+      if (generation === connectionGeneration) {
+        state.isReconnectingConversation = false;
+        updateSendButton();
+      }
     });
 
   return webChatInitPromise;
@@ -238,6 +305,10 @@ export function ensureWebChatInitialized() {
 // Ends the current Direct Line conversation so the next ensureWebChatInitialized()
 // starts a new one with a new conversationId and a freshly requested token.
 function resetDirectLineConversation() {
+  ++connectionGeneration;
+  state.isReconnectingConversation = false;
+  releaseBotStreams();
+  ++storeGeneration;
   const previous = state.directLine;
   webChatInitialized = false;
   webChatInitPromise = null;
@@ -289,6 +360,7 @@ export function createCurrentConversation(preview, source = state.nextConversati
     messages: [],
     pageUrl: window.location.href,
     userIp: state.userPublicIp || "",
+    ...getClientMetadata(),
     userId: state.userId,
     userGuid: currentUser.guid || "",
     email: state.currentUserEmail || "",
@@ -297,6 +369,8 @@ export function createCurrentConversation(preview, source = state.nextConversati
     liveAgent: { status: "none" },
   };
   state.nextConversationSource = FLOATING_WIDGET_SOURCE;
+
+  trackConversationMetadata(conv);
 
   if (!conversationId) {
     conv.conversationIdPending = waitForDirectLineConversationId().then(
@@ -313,13 +387,18 @@ export function createCurrentConversation(preview, source = state.nextConversati
 
   directLineConversationClaimed = true;
   state.currentConversation = conv;
+  state.botConversation = conv;
   state.conversations.unshift(conv);
   return conv;
 }
 
 function handleNewMessage(activity) {
+  // WebChat can post an activity after the user has selected another view.
+  // Its messages always belong to the thread attached to this bot connection.
+  let conv = state.botConversation || state.currentConversation;
+  if (conv && activity.id && conv.messages.some((message) => message.id === activity.id)) return;
   if (activity.from.role !== "user") {
-    if (!state.currentConversation || shouldIgnoreBotMessage(activity)) return;
+    if (!conv || shouldIgnoreBotMessage(activity)) return;
   }
 
   if (activity.from.role === "user") {
@@ -343,18 +422,23 @@ function handleNewMessage(activity) {
     }
   }
 
-  if (!state.currentConversation) {
-    createCurrentConversation(getActivityPreview(activity));
+  if (!conv) {
+    conv = createCurrentConversation(getActivityPreview(activity));
   }
 
-  state.currentConversation.messages.push(activity);
-  state.currentConversation.timestamp = Date.now();
+  if (activity.from.role === "user") state.botConversation = conv;
+  conv.messages.push(activity);
+  conv.timestamp = Date.now();
   if (activity.from.role === "user") {
-    state.currentConversation.email =
-      state.currentUserEmail || state.currentConversation.email || "";
-  } else if (!state.currentConversation.previewSet) {
-    state.currentConversation.preview = getActivityPreview(activity);
-    state.currentConversation.previewSet = true;
+    conv.email = state.currentUserEmail || conv.email || "";
+  } else if (!conv.previewSet) {
+    conv.preview = getActivityPreview(activity);
+    conv.previewSet = true;
+  }
+  if (conv !== state.currentConversation) {
+    queueConversationSave(conv, true);
+    renderHistoryList(searchInput?.value || "");
+    return;
   }
   updateHeaderForCurrentView();
 
@@ -386,7 +470,8 @@ function handleNewMessage(activity) {
   renderHistoryList(searchInput?.value || "");
 }
 
-export async function loadConversation(conv) {
+export async function loadConversation(conv, { connectBot = false } = {}) {
+  if (state.botConversation && getConversationKey(conv) === getConversationKey(state.botConversation)) conv = state.botConversation;
   clearRatingIdleTimer();
   if (conv !== state.currentConversation) {
     clearLiveAgentEmailGate();
@@ -399,24 +484,19 @@ export async function loadConversation(conv) {
     ) {
       // Same conversation (possibly a reloaded copy): keep the live object and session.
       conv = state.liveSession.conversation;
-    } else {
-      endLiveAgentSession();
+      state.liveConversation = conv;
     }
   }
   hideLoading();
+  conv.requiresExistingItem = true;
   state.currentConversation = conv;
+  if (getConversationKey(conv) === getConversationKey(state.liveConversation)) state.liveUnreadCount = 0;
   chatStarted = conv.messages.length > 0;
   clearMessages();
   updateHeaderForCurrentView();
 
   // Restore live agent session if this conversation has an active live chat
   const liveStatus = conv.liveAgent?.status;
-  if ((liveStatus === "pending" || liveStatus === "assigned") && !state.liveSession) {
-    // Small delay to ensure UI is ready, then restore the live session
-    setTimeout(() => {
-      void restoreLiveAgentSession(conv);
-    }, 100);
-  }
 
   if (conv.messages.length) {
     const dateSep = document.createElement("div");
@@ -427,13 +507,26 @@ export async function loadConversation(conv) {
   } else {
     showEmptyState();
   }
-  if (state.liveSession && state.liveStatusEl) body.appendChild(state.liveStatusEl);
+  syncLiveChatUi();
 
   beginReplayGuard();
-  await ensureWebChatInitialized();
+  if ((liveStatus === "pending" || liveStatus === "assigned") && !state.liveSession) {
+    await restoreLiveAgentSession(conv);
+  }
+  // SignalR restoration is independent of the bot's Direct Line token lifetime.
+  if (connectBot && liveStatus !== "pending" && liveStatus !== "assigned") {
+    try { await prepareBotConversation(); }
+    catch (error) {
+      if (state.currentConversation === conv) {
+        showToast("Could not reconnect to this saved chat. Please try again.");
+      }
+    }
+  }
+  if (state.currentConversation !== conv) return;
+  void checkpointConversation();
 
   setTimeout(() => {
-    if (!state.store) return;
+    if (!state.store || state.currentConversation !== conv || state.directLine?.conversationId !== conv.conversationId) return;
     conv.messages.forEach((activity) => {
       state.store.dispatch({
         type: "DIRECT_LINE/INCOMING_ACTIVITY",
@@ -448,21 +541,25 @@ export async function loadConversation(conv) {
 }
 
 export function startNewConversation() {
+  if (state.liveSession) state.liveConversation = state.liveSession.conversation;
   clearRatingIdleTimer();
   clearLiveAgentEmailGate();
   state.pendingHandoffSummary = "";
-  closeLiveAgent();
+  clearConversationCheckpoint();
   hideLoading();
   // The one deliberate reset: the next message creates a new conversation (and a new
   // SharePoint item). It gets a fresh Direct Line conversation so its id is new too.
   state.currentConversation = null;
+  state.botConversation = null;
   state.nextConversationSource = FLOATING_WIDGET_SOURCE;
-  if (directLineConversationClaimed) resetDirectLineConversation();
+  if (directLineConversationClaimed || webChatInitPromise) resetDirectLineConversation();
   resetCustomerSession();
   chatStarted = false;
   updateHeaderForCurrentView();
   showEmptyState();
-  void ensureWebChatInitialized();
+  syncLiveChatUi();
+  void checkpointConversation();
+  void ensureWebChatInitialized().catch(() => {});
   renderHistoryList(searchInput?.value || "");
   if (input) {
     input.value = "";
@@ -472,25 +569,53 @@ export function startNewConversation() {
   updateSendButton();
 }
 
-export async function restoreSession() {
-  closeLiveAgent();
-  await loadConversations();
-  renderHistoryList();
-  if (
-    state.currentConversation ||
-    chatStarted ||
-    body.querySelector(".cw-user-msg, .cw-copilot-msg")
-  ) {
-    return;
+export async function prepareBotConversation() {
+  const conv = state.currentConversation;
+  if (conv?.conversationId && (conv.conversationId !== state.botConversation?.conversationId ||
+      (state.directLine?.conversationId && state.directLine.conversationId !== conv.conversationId))) {
+    saveDirectLineTransport();
+    resetDirectLineConversation();
+    state.botConversation = conv;
   }
-  // A refresh opens a new Direct Line connection, so open the new-chat UI too instead of
-  // the last conversation. Only an active live-agent chat is still resumed.
-  const lastLiveStatus = state.conversations[0]?.liveAgent?.status;
-  if (lastLiveStatus === "pending" || lastLiveStatus === "assigned") {
-    await loadConversation(state.conversations[0]);
-  } else {
-    updateHeaderForCurrentView();
-    showEmptyState();
-    void ensureWebChatInitialized();
+  await ensureWebChatInitialized();
+  if (conv && state.currentConversation !== conv) return false;
+  if (conv?.conversationId && await waitForDirectLineConversationId() !== conv.conversationId) {
+    throw new Error("The bot connection does not match the selected conversation");
   }
+  saveDirectLineTransport();
+  return true;
+}
+
+let sessionRestorePromise;
+export function restoreSession() {
+  if (sessionRestorePromise) return sessionRestorePromise;
+  sessionRestorePromise = (async () => {
+    await initializeUserIdentity();
+    await bootstrapSharedConversation();
+    await restoreConversationCheckpoint();
+    // History must still load if reconnecting an old bot/live transport fails.
+    const historyLoad = loadConversations();
+    if (state.liveConversation && hasActiveLiveChat() && !state.liveSession) {
+      await restoreLiveAgentSession(state.liveConversation);
+    }
+    if (state.currentConversation && !chatStarted) {
+      await loadConversation(state.currentConversation, { connectBot: true });
+    }
+    await historyLoad;
+    renderHistoryList();
+    if (state.currentConversation || chatStarted) return;
+    const lastLiveStatus = state.conversations[0]?.liveAgent?.status;
+    if (!state.liveConversation && (lastLiveStatus === "pending" || lastLiveStatus === "assigned")) {
+      await loadConversation(state.conversations[0]);
+    } else {
+      updateHeaderForCurrentView();
+      showEmptyState();
+      await ensureWebChatInitialized();
+    }
+  })().catch(() => {
+    sessionRestorePromise = null;
+    // Saved transcripts remain readable even when their old connection has expired.
+    // Sending a message still reports connection failures through the composer.
+  });
+  return sessionRestorePromise;
 }

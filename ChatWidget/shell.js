@@ -1,12 +1,13 @@
 // Widget shell: open/close/expand, sidebar, history list, header, dragging.
 import { state } from "./state.js";
 import { expandBtn, fab, headerSubtitle, headerTitle, historyList, input, sidebarToggleBtn, widget } from "./dom.js";
-import { getConversationKey } from "./conversation-store.js";
+import { getConversationKey, loadConversations } from "./conversation-store.js";
 import { escapeHtml, formatDate } from "./ui-utils.js";
-import { ensureWebChatInitialized, loadConversation, restoreSession } from "./directline.js";
+import { loadConversation, restoreSession } from "./directline.js";
 import { autoResizeInput } from "./composer.js";
+import { checkpointConversation, isViewingLiveChat, saveWidgetView } from "./session-continuity.js";
+import { syncLiveChatUi } from "./live-agent.js";
 
-let sessionRestored = false;
 let isSidebarCollapsed = false;
 let dragOffsetX = 0;
 let dragOffsetY = 0;
@@ -25,8 +26,27 @@ export function updateHeaderForCurrentView() {
 }
 
 export function renderHistoryList(filterText = "") {
+  syncLiveChatUi();
   if (!historyList) return;
   historyList.innerHTML = "";
+  const loading = ["idle", "loading"].includes(state.conversationHistoryStatus);
+  historyList.setAttribute("aria-busy", String(loading));
+  const appendStatus = () => {
+    const status = document.createElement("li");
+    status.className = "cw-history-empty";
+    status.setAttribute("role", "status");
+    if (loading) {
+      status.textContent = "Loading recent conversations…";
+    } else {
+      status.textContent = "Could not load recent conversations. ";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "Retry";
+      retry.addEventListener("click", () => { void loadConversations(true); });
+      status.appendChild(retry);
+    }
+    historyList.appendChild(status);
+  };
 
   const filtered = state.conversations.filter((conv) => {
     if (!filterText) return true;
@@ -35,6 +55,10 @@ export function renderHistoryList(filterText = "") {
   });
 
   if (!filtered.length) {
+    if (loading || state.conversationHistoryStatus === "error") {
+      appendStatus();
+      return;
+    }
     const empty = document.createElement("li");
     empty.className = "cw-history-empty";
     empty.textContent = filterText
@@ -63,12 +87,13 @@ export function renderHistoryList(filterText = "") {
       `;
 
     li.addEventListener("click", () => {
-      loadConversation(conv);
+      void loadConversation(conv, { connectBot: true });
       if (!state.isExpanded) closeSidebar();
     });
 
     historyList.appendChild(li);
   });
+  if (loading || state.conversationHistoryStatus === "error") appendStatus();
 }
 
 export function updateSidebarToggleState() {                     
@@ -119,6 +144,7 @@ export function toggleSidebar() {
 
 export function toggleExpand() {
   state.isExpanded = !state.isExpanded;
+  saveWidgetView({ explicit: true });
   setTimeout(autoResizeInput, 0);
   widget.classList.toggle("is-expanded", state.isExpanded);
 
@@ -151,26 +177,33 @@ export function toggleExpand() {
 
 export function openWidget() {
   state.isOpen = true;
+  widget.hidden = false;
+  if (isViewingLiveChat()) {
+    state.liveUnreadCount = 0;
+    void checkpointConversation();
+  }
   widget.classList.add("is-visible");
   fab.classList.add("is-open");
   fab.setAttribute("aria-label", "Close chat");
   fab.setAttribute("aria-expanded", "true");
+  saveWidgetView({ explicit: true });
+  syncLiveChatUi();
+  void checkpointConversation();
   updateHeaderForCurrentView();
-  void ensureWebChatInitialized();
-  if (!sessionRestored) {
-    sessionRestored = true;
-    void restoreSession();
-  }
+  void restoreSession();
   setTimeout(() => input && input.focus(), 300);
 }
 
 export function closeWidget() {
   state.isOpen = false;
+  widget.hidden = true;
   closeSidebar();
   widget.classList.remove("is-visible");
   fab.classList.remove("is-open");
   fab.setAttribute("aria-label", "Open chat");
   fab.setAttribute("aria-expanded", "false");
+  saveWidgetView({ explicit: true });
+  void checkpointConversation();
 }
 
 export function toggleWidget() {

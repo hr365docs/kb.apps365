@@ -3,11 +3,12 @@ import { conversationSourceDetails, readConversationSource } from "./conversatio
 import { API_BASE_URL, LOCAL_CONVERSATION_STORAGE_PREFIX, canUseRemotePersistence, tenantId } from "./config.js";
 import { state } from "./state.js";
 import { searchInput } from "./dom.js";
-import { normalizeEmail, userName } from "./identity.js";
-import { ensureCustomerSession } from "./customer-session.js";
+import { initializeUserIdentity, normalizeEmail, userName } from "./identity.js";
+import { ensureCustomerSession, getHistoryAccessToken } from "./customer-session.js";
 import { renderHistoryList } from "./shell.js";
 import { ensureWebChatInitialized, waitForDirectLineConversationId } from "./directline.js";
-import { decodeBase64WithKey, encodeBase64WithKey } from "./utilities/encdec.js";
+import { decryptStorageValue, encryptStorageValue } from "./storage-api.js";
+import { checkpointConversation } from "./session-continuity.js";
 
 let conversationLoadStarted = false;
 let conversationLoadVersion = 0;
@@ -24,13 +25,26 @@ function normalizeConversationTimestamp(value) {
   return Number.isNaN(ts) ? Date.now() : ts;
 }
 
-function getLocalConversationStorageKey() {
+function getLocalConversationScope() {
   const scope = [
     tenantId,
     window.location.pathname || "/",
     state.currentUserEmail || "anonymous",
   ].join(":");
-  return `${LOCAL_CONVERSATION_STORAGE_PREFIX}:${scope}`;
+  return scope;
+}
+
+const localStorageKeys = new Map();
+async function getLocalConversationStorageKey(scope) {
+  if (!localStorageKeys.has(scope)) {
+    localStorageKeys.set(scope, encryptStorageValue(scope).then(
+      (encrypted) => `${LOCAL_CONVERSATION_STORAGE_PREFIX}:encrypted:${encrypted}`,
+    ).catch((error) => {
+      localStorageKeys.delete(scope);
+      throw error;
+    }));
+  }
+  return localStorageKeys.get(scope);
 }
 
 function cloneConversationForStorage(
@@ -76,6 +90,7 @@ function normalizeLocalConversationItem(item) {
 
   return {
     spId: item.spId || null,
+    requiresExistingItem: item.requiresExistingItem === true || Boolean(item.spId),
     conversationId: item.conversationId || item.id || `local-${Date.now()}`,
     title: title.slice(0, 50),
     preview,
@@ -86,6 +101,9 @@ function normalizeLocalConversationItem(item) {
     email: item.email || state.currentUserEmail || "",
     pageUrl: item.pageUrl || window.location.href || "",
     userIp: item.userIp || "",
+    userBrowser: item.userBrowser || "",
+    userOS: item.userOS || "",
+    userLocation: item.userLocation || "",
     userId: item.userId || state.userId || "",
     userGuid: item.userGuid || "",
     source: readConversationSource(item),
@@ -97,30 +115,41 @@ function normalizeLocalConversationItem(item) {
   };
 }
 
-function loadConversationsFromLocalStorage() {
+async function loadConversationsFromLocalStorage() {
   try {
-    const raw = localStorage.getItem(getLocalConversationStorageKey());
+    const scope = getLocalConversationScope();
+    const key = await getLocalConversationStorageKey(scope);
+    const legacyKey = `${LOCAL_CONVERSATION_STORAGE_PREFIX}:${scope}`;
+    const raw = localStorage.getItem(key) || localStorage.getItem(legacyKey);
     if (!raw) return [];
-    const parsed = JSON.parse(decodeBase64WithKey(raw));
+    const parsed = JSON.parse(await decryptStorageValue(raw));
     if (!Array.isArray(parsed)) return [];
+    // Migrate the old email-containing key only after successful restoration.
+    if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
+    localStorage.removeItem(legacyKey);
     return parsed.map(normalizeLocalConversationItem).filter(Boolean);
   } catch {
     return [];
   }
 }
 
-function saveConversationsToLocalStorage() {
+async function saveConversationsToLocalStorage(ratingOverride) {
   try {
+    const scope = getLocalConversationScope();
     const snapshot = state.conversations
       .filter(isConversationForCurrentUser)
       .map((conv) =>
-        cloneConversationForStorage(conv, { includeContentUrl: true }),
+        cloneConversationForStorage(
+          ratingOverride && getConversationKey(conv) === getConversationKey(ratingOverride) ? ratingOverride : conv,
+          { includeContentUrl: true },
+        ),
       );
-    localStorage.setItem(
-      getLocalConversationStorageKey(),
-      encodeBase64WithKey(JSON.stringify(snapshot)),
-    );
+    const key = await getLocalConversationStorageKey(scope);
+    const encrypted = await encryptStorageValue(JSON.stringify(snapshot));
+    localStorage.setItem(key, encrypted);
+    localStorage.removeItem(`${LOCAL_CONVERSATION_STORAGE_PREFIX}:${scope}`);
   } catch (error) {
+    if (ratingOverride) throw error;
     console.warn("Unable to save conversations locally", error);
   }
 }
@@ -218,6 +247,9 @@ function serializeConversation(conv, { includeContentUrl = false } = {}) {
     title: conv.title || conv.preview || "New chat",
     pageUrl: conv.pageUrl || window.location.href || "",
     userIp: conv.userIp || state.userPublicIp || "",
+    userBrowser: conv.userBrowser || "",
+    userOS: conv.userOS || "",
+    userLocation: conv.userLocation || "",
     feedback: conv.feedback || {},
     messages: (conv.messages || []).map((message) => {
       const role = serializeMessageRole(message);
@@ -284,6 +316,7 @@ function parseConversationItem(item) {
 
   return {
     spId: item.Id || item.ID || null,
+    requiresExistingItem: true,
     conversationId:
       item.ConversationId ||
       item.ConversationID ||
@@ -295,6 +328,9 @@ function parseConversationItem(item) {
     email: item.UserEmail || "",
     pageUrl: parsed.pageUrl || "",
     userIp: parsed.userIp || "",
+    userBrowser: item.UserBrowser || parsed.userBrowser || "",
+    userOS: item.UserOS || parsed.userOS || "",
+    userLocation: item.UserLocation || parsed.userLocation || "",
     userId: item.UserEmail || "",
     userGuid: item.UserGUID || "",
     source: readConversationSource(parsed),
@@ -315,6 +351,9 @@ function buildConversationFields(conv) {
     UserEmail: conv.email || state.currentUserEmail || "",
     PageUrl: String(details.pageUrl || "").slice(0, 255),   // ← add
     UserIP: String(details.userIp || ""),
+    UserBrowser: String(details.userBrowser || "").slice(0, 255),
+    UserOS: String(details.userOS || "").slice(0, 255),
+    UserLocation: String(details.userLocation || ""),
     ConversationDetails: JSON.stringify(details),
     LiveAgentEscalated: details.liveAgent.status,
     Rating: conv.rating?.value ?? null,
@@ -401,15 +440,30 @@ async function persistConversation(conv) {
   // so the save carries the real id instead of an empty one.
   if (conv.conversationIdPending) await conv.conversationIdPending;
   if (!canUseRemotePersistence) {
-    saveConversationsToLocalStorage();
+    await saveConversationsToLocalStorage();
     return conv;
   }
   if (!conv.conversationId) return conv;
 
+  // Each tab has its own save queue. Serialize the complete API write across
+  // same-origin tabs too, so first saves cannot race to create the same item.
+  const save = () => persistRemoteConversation(conv);
+  if (globalThis.navigator?.locks?.request) {
+    return navigator.locks.request(
+      `cw-conversation-save:${API_BASE_URL}:${tenantId}:${conv.conversationId}`,
+      save,
+    );
+  }
+  return save();
+}
+
+async function persistRemoteConversation(conv) {
   // The API owns the SharePoint write: it finds/creates the item and merges the
   // server-owned parts of ConversationDetails (session binding, assignedAgentId,
   // agent messages, later liveAgent status) before saving.
-  const token = await ensureCustomerSession(conv.conversationId);
+  const token = state.liveSession?.conversationId === conv.conversationId
+    ? state.liveSession.token
+    : await ensureCustomerSession(conv.conversationId);
   const response = await fetch(`${API_BASE_URL}/api/chat/conversations`, {
     method: "POST",
     headers: {
@@ -420,6 +474,8 @@ async function persistConversation(conv) {
     body: JSON.stringify({
       email: normalizeEmail(conv.email || state.currentUserEmail),
       fields: buildConversationFields(conv),
+      updateOnly: conv.requiresExistingItem === true || Boolean(conv.spId),
+      ...(conv.spId ? { itemId: conv.spId } : {}),
     }),
   });
   if (!response.ok) {
@@ -427,7 +483,16 @@ async function persistConversation(conv) {
   }
   const data = await response.json().catch(() => null);
   const savedId = data?.id ?? data?.Id ?? data?.ID ?? data?.spId ?? null;
+  if ((conv.requiresExistingItem || conv.spId) &&
+      (!savedId || data?.conversationId !== conv.conversationId ||
+        (conv.spId && String(savedId) !== String(conv.spId)))) {
+    throw new Error("Saved conversation item did not match the selected chat");
+  }
   if (savedId && !conv.spId) conv.spId = savedId;
+  if (savedId) {
+    conv.requiresExistingItem = true;
+    void checkpointConversation();
+  }
   return conv;
 }
 
@@ -447,25 +512,76 @@ export function getHistoryConversationId() {
 function scheduleServerHistoryReload() {
   if (serverHistoryReloadScheduled) return;
   serverHistoryReloadScheduled = true;
+  const loadVersion = conversationLoadVersion;
   void ensureWebChatInitialized()
     .then(() => waitForDirectLineConversationId())
     .then((conversationId) => {
-      if (!conversationId) return;
+      if (!conversationId) throw new Error("History session is unavailable");
       return state.conversationSaveQueue
         .then(() => loadConversations(true))
         .then(() => renderHistoryList(searchInput?.value || ""));
     })
-    .catch(() => {});
+    .catch(() => {
+      if (loadVersion !== conversationLoadVersion) return;
+      state.conversationHistoryStatus = "error";
+      renderHistoryList(searchInput?.value || "");
+    })
+    .finally(() => { serverHistoryReloadScheduled = false; });
+}
+
+// Awaitable save for explicit user actions that must report API failures.
+// Keep the shared queue usable even when this particular request fails.
+export function saveConversationNow(conv) {
+  const save = state.conversationSaveQueue.then(() => persistConversation(conv));
+  state.conversationSaveQueue = save.catch(() => {});
+  return save;
+}
+
+// Explicit feedback updates an existing item only; it never uses the upsert
+// endpoint or the bot's unacknowledged event path.
+export function saveConversationRating(conv, rating) {
+  const save = state.conversationSaveQueue.then(async () => {
+    if (conv.conversationIdPending) await conv.conversationIdPending;
+    if (!conv.conversationId) throw new Error("Rating conversation is not available");
+    if (!canUseRemotePersistence) {
+      await saveConversationsToLocalStorage({ ...conv, rating });
+      return { spId: conv.spId, rating };
+    }
+    const write = async () => {
+      const token = state.liveSession?.conversationId === conv.conversationId
+        ? state.liveSession.token : await ensureCustomerSession(conv.conversationId);
+      const response = await fetch(`${API_BASE_URL}/api/chat/conversations/${encodeURIComponent(conv.conversationId)}/rating`, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ rating: rating.value, comment: rating.comment || "", email: normalizeEmail(conv.email || state.currentUserEmail), ...(conv.spId ? { itemId: conv.spId } : {}) }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.conversationId !== conv.conversationId ||
+          data?.rating?.value !== rating.value || data.rating.comment !== (rating.comment || "") ||
+          !data.id || (conv.spId && String(data.id) !== String(conv.spId))) {
+        throw new Error(`Rating save was not confirmed (${response.status})`);
+      }
+      return { spId: data.id, rating: data.rating };
+    };
+    return globalThis.navigator?.locks?.request
+      ? navigator.locks.request(`cw-conversation-save:${API_BASE_URL}:${tenantId}:${conv.conversationId}`, write)
+      : write();
+  });
+  state.conversationSaveQueue = save.catch(() => {});
+  return save;
 }
 
 export function queueConversationSave(conv, immediate = false) {
   if (!conv) return;
+  void checkpointConversation();
   clearTimeout(conversationSaveTimer);
 
   if (!canUseRemotePersistence) {
     conversationSaveTimer = setTimeout(
       () => {
-        saveConversationsToLocalStorage();
+        state.conversationSaveQueue = state.conversationSaveQueue
+          .then(() => saveConversationsToLocalStorage());
       },
       immediate ? 0 : 150,
     );
@@ -502,12 +618,16 @@ export async function loadConversations(forceReload = false) {
   }
 
   const loadVersion = ++conversationLoadVersion;
+  state.conversationHistoryStatus = "loading";
+  renderHistoryList(searchInput?.value || "");
 
   state.conversationLoadPromise = (async () => {
     try {
+      await initializeUserIdentity();
       if (!state.currentUserEmail) {
-        state.conversations = [];
         if (loadVersion === conversationLoadVersion) {
+          state.conversations = [];
+          state.conversationHistoryStatus = "loaded";
           conversationLoadStarted = true;
           renderHistoryList(searchInput?.value || "");
         }
@@ -516,10 +636,7 @@ export async function loadConversations(forceReload = false) {
 
       let serverItems = null;
       if (canUseRemotePersistence) {
-        const historyConversationId = getHistoryConversationId();
-        const historyToken = historyConversationId
-          ? await ensureCustomerSession(historyConversationId)
-          : "";
+        const historyToken = await getHistoryAccessToken();
         if (historyToken) {
           const response = await fetch(
             `${API_BASE_URL}/api/chat/conversations?email=${encodeURIComponent(state.currentUserEmail)}`,
@@ -530,6 +647,7 @@ export async function loadConversations(forceReload = false) {
                 "Content-Type": "application/json",
                 Authorization: `Bearer ${historyToken}`,
               },
+              signal: AbortSignal.timeout(30000),
             },
           );
           if (!response.ok) {
@@ -546,21 +664,23 @@ export async function loadConversations(forceReload = false) {
                 ? data.items
                 : Array.isArray(data?.value)
                   ? data.value
-                  : [];
+                  : null;
+          if (!serverItems) throw new Error("Invalid conversation list response");
         } else {
           // No conversation session yet: use the local cache now and load server
           // history as soon as the Direct Line conversation id (and so a session) exists.
           scheduleServerHistoryReload();
         }
       }
-      state.conversations = serverItems
+      const conversations = serverItems
         ? serverItems
             .map(parseConversationItem)
             .filter(isConversationForCurrentUser)
-        : loadConversationsFromLocalStorage();
+        : await loadConversationsFromLocalStorage();
       if (loadVersion !== conversationLoadVersion) {
         return state.conversations;
       }
+      state.conversations = conversations;
       if (state.currentConversation) {
         const key = getConversationKey(state.currentConversation);
         const stillPresent = state.conversations.some(
@@ -572,6 +692,8 @@ export async function loadConversations(forceReload = false) {
       }
 
       conversationLoadStarted = true;
+      state.conversationHistoryStatus = canUseRemotePersistence && serverItems === null
+        ? "loading" : "loaded";
       renderHistoryList(searchInput?.value || "");
       return state.conversations;
     } catch (error) {
@@ -581,10 +703,24 @@ export async function loadConversations(forceReload = false) {
           error,
         );
       }
-      state.conversations = loadConversationsFromLocalStorage();
+      const cached = await loadConversationsFromLocalStorage();
       if (loadVersion !== conversationLoadVersion) {
         return state.conversations;
       }
+      // A failed request must not erase a restored/current conversation or an
+      // already displayed list. Keep any cache entries that are not present yet.
+      state.conversations = state.conversations.filter(isConversationForCurrentUser);
+      const known = new Set(state.conversations.map(getConversationKey));
+      for (const conv of cached) {
+        if (!known.has(getConversationKey(conv))) {
+          state.conversations.push(conv);
+          known.add(getConversationKey(conv));
+        }
+      }
+      if (state.currentConversation && !known.has(getConversationKey(state.currentConversation))) {
+        state.conversations.unshift(state.currentConversation);
+      }
+      state.conversationHistoryStatus = "error";
       conversationLoadStarted = true;
       renderHistoryList(searchInput?.value || "");
       return state.conversations;

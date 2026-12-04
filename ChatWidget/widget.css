@@ -166,6 +166,9 @@ body {
     transform: translateY(12px) scale(0.98);
     transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
 }
+.cw-widget[hidden] {
+    display: none !important;
+}
 .cw-widget.is-visible {
     opacity: 1;
     visibility: visible;
@@ -1972,6 +1975,33 @@ body {
   color: var(--cw-primary) !important;
   text-decoration: none;
   word-break: break-word;
+}
+
+.cw-return-live-chat {
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--cw-border);
+  background: var(--cw-primary);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cw-return-live-chat[hidden] { display: none; }
+.cw-fab[data-live-unread]::after {
+  content: attr(data-live-unread);
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 22px;
+  padding: 2px 5px;
+  border-radius: 12px;
+  background: #c62828;
+  color: #fff;
+  font: 600 12px/18px var(--cw-font);
+  text-align: center;
 }
 
 /* Conversation rating card */

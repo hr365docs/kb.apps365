@@ -2,7 +2,8 @@
 import { RATING_IDLE_MS } from "./config.js";
 import { state } from "./state.js";
 import { body } from "./dom.js";
-import { queueConversationSave } from "./conversation-store.js";
+import { queueConversationSave, saveConversationRating } from "./conversation-store.js";
+import { checkpointConversation } from "./session-continuity.js";
 import { escapeHtml, scrollToBottom, showToast } from "./ui-utils.js";
 import { hideEmptyState } from "./messages.js";
 
@@ -62,30 +63,23 @@ export function handleRatingRequest(value) {
   );
 }
 
-// Hidden Direct Line event. The bot writes Rating / FeedbackComment on the item.
-function sendRatingEvent(conv, rating, comment) {
-  if (!state.store) return false;
-  const value = { rating };
-  if (comment) value.comment = comment;
-  if (conv.conversationId) value.conversationId = conv.conversationId;
-  state.store.dispatch({
-    type: "WEB_CHAT/SEND_EVENT",
-    payload: { name: "conversation/rating", value },
-  });
-  return true;
-}
-
-function submitRating(conv, rating, comment) {
-  if (!sendRatingEvent(conv, rating, comment)) {
-    showToast("Could not send your rating. Please try again.");
-    return false;
-  }
-  conv.rating = {
+async function submitRating(conv, rating, comment) {
+  const nextRating = {
     value: rating,
     comment: comment || (conv.rating && conv.rating.comment) || "",
     timestamp: new Date().toISOString(),
   };
-  queueConversationSave(conv, true);
+  try {
+    // Success means the server acknowledged the fields on this existing item,
+    // not merely that a bot event was dispatched.
+    const saved = await saveConversationRating(conv, nextRating);
+    conv.rating = saved.rating;
+    if (!conv.spId && saved.spId) conv.spId = saved.spId;
+    void checkpointConversation();
+  } catch {
+    showToast("Could not send your rating. Please try again.");
+    return false;
+  }
   return true;
 }
 
@@ -139,6 +133,21 @@ export function showRatingCard(conv, reason, promptText) {
   const commentBox = card.querySelector(".cw-rating-comment");
   const textarea = card.querySelector(".cw-rating-textarea");
   let selected = 0;
+  let submitting = false;
+
+  const saveRating = async (value, comment) => {
+    if (submitting) return false;
+    submitting = true;
+    stars.forEach((star) => { star.disabled = true; });
+    const submitButton = card.querySelector(".cw-rating-submit");
+    submitButton.disabled = true;
+    try { return await submitRating(conv, value, comment); }
+    finally {
+      submitting = false;
+      stars.forEach((star) => { star.disabled = false; });
+      submitButton.disabled = false;
+    }
+  };
 
   const paint = (n) =>
     stars.forEach((s, i) => s.classList.toggle("is-active", i < n));
@@ -150,8 +159,8 @@ export function showRatingCard(conv, reason, promptText) {
     const value = Number(star.dataset.value);
     star.addEventListener("mouseenter", () => paint(value));
     star.addEventListener("mouseleave", () => paint(selected));
-    star.addEventListener("click", () => {
-      if (!submitRating(conv, value)) return; // saved right away, even if no comment follows
+    star.addEventListener("click", async () => {
+      if (!await saveRating(value)) return; // saved right away, even if no comment follows
       selected = value;
       stars.forEach((s, i) =>
         s.setAttribute("aria-checked", String(i + 1 === selected)),
@@ -159,16 +168,19 @@ export function showRatingCard(conv, reason, promptText) {
       paint(selected);
       commentBox.hidden = false;
       textarea.focus();
-      scrollToBottom();
+      if (conv === state.currentConversation) scrollToBottom();
     });
   });
 
-  card.querySelector(".cw-rating-submit").addEventListener("click", () => {
+  card.querySelector(".cw-rating-submit").addEventListener("click", async () => {
+    if (submitting || !selected) return;
     const comment = textarea.value.trim();
-    if (comment && !submitRating(conv, selected, comment)) return;
+    if (comment && !await saveRating(selected, comment)) return;
     finish();
   });
-  card.querySelector(".cw-rating-skip").addEventListener("click", finish);
+  card.querySelector(".cw-rating-skip").addEventListener("click", () => {
+    if (!submitting && selected) finish();
+  });
 
   body.appendChild(card);
   scrollToBottom();

@@ -8,10 +8,11 @@ import { decodeJwtExpiry, ensureCustomerSession, liveApiFetch } from "./customer
 import { scrollToBottom, showToast } from "./ui-utils.js";
 import { appendUserMessage, hideEmptyState, hideLoading, renderActivity } from "./messages.js";
 import { renderHistoryList } from "./shell.js";
-import { createCurrentConversation, ensureWebChatInitialized, waitForDirectLineConversationId } from "./directline.js";
+import { createCurrentConversation, ensureWebChatInitialized, loadConversation, waitForDirectLineConversationId } from "./directline.js";
 import { updateSendButton } from "./composer.js";
 import { showRatingCard } from "./rating.js";
 import { getActiveLiveAgentEmailGate, hasAcceptedNewCustomerEmailForLiveAgent, isEmailVerifiedForLiveAgent } from "./live-email-gate.js";
+import { checkpointConversation, hasActiveLiveChat, isViewingLiveChat } from "./session-continuity.js";
 
 let agentRingtone = null;
 function playAgentRingtone() {
@@ -39,6 +40,8 @@ export function clearLiveOutcomeNotice() {
 
 function sendLiveOutcome(status) {
   if (!state.store) return false;
+  const live = state.liveSession?.conversation || state.liveConversation;
+  if (live && (state.botConversation?.conversationId || state.directLine?.conversationId) !== live.conversationId) return false;
   state.store.dispatch({
     type: "WEB_CHAT/SEND_EVENT",
     payload: { name: "liveAgent/outcome", value: { status } },
@@ -125,8 +128,41 @@ function setHeaderLiveIndicator(visible, text = "Live agent") {
   if (label) label.textContent = text;
 }
 
+export function syncLiveChatUi() {
+  const live = state.liveSession?.conversation || state.liveConversation;
+  const active = hasActiveLiveChat();
+  setHeaderLiveIndicator(active);
+  let button = document.getElementById("cw-return-live-chat");
+  const header = document.getElementById("cw-header");
+  if (!button && header) {
+    button = document.createElement("button");
+    button.id = "cw-return-live-chat";
+    button.className = "cw-return-live-chat";
+    button.type = "button";
+    button.addEventListener("click", () => {
+      const conversation = state.liveSession?.conversation || state.liveConversation;
+      if (conversation) void loadConversation(conversation).catch(() => showToast("Could not open live chat. Please try again."));
+    });
+    header.insertAdjacentElement("afterend", button);
+  }
+  if (button) {
+    button.hidden = !live || !active || isViewingLiveChat();
+    const unread = state.liveUnreadCount || 0;
+    button.textContent = `Return to live chat${unread ? ` (${unread} unread)` : ""}`;
+    button.setAttribute("aria-label", button.textContent);
+  }
+  const fab = document.getElementById("cw-fab");
+  if (fab) {
+    if (active && state.liveUnreadCount > 0) fab.setAttribute("data-live-unread", String(state.liveUnreadCount));
+    else fab.removeAttribute("data-live-unread");
+  }
+  if (!isViewingLiveChat()) state.liveStatusEl?.remove();
+  else if (state.liveSession) renderLiveStatus(state.liveSession);
+}
+
 // Plain in-thread status indicator (replaces the old tawk.to iframe card).
 function showLiveStatus(text) {
+  if (!isViewingLiveChat()) return;
   if (!state.liveStatusEl) {
     state.liveStatusEl = document.createElement("div");
     state.liveStatusEl.className = "cw-live-agent-card";
@@ -229,6 +265,7 @@ function recordAgentMessage(session, message) {
   session.seenMessageIds.add(key);
 
   const conv = session.conversation;
+  state.liveConversation = conv;
   if (conv.messages.some((m) => m.id === key)) return;
   // The agent stopped typing once the message arrives.
   if (session.typingName) setAgentTyping(session, null);
@@ -259,7 +296,8 @@ function recordAgentMessage(session, message) {
 
   conv.messages.push(activity);
   conv.timestamp = Date.now();
-  if (state.currentConversation === conv) renderActivity(activity);
+  if (isViewingLiveChat()) renderActivity(activity);
+  if (!isViewingLiveChat() || state.isOpen === false) state.liveUnreadCount = (state.liveUnreadCount || 0) + 1;
   queueConversationSave(conv, true);
   renderHistoryList(searchInput?.value || "");
 }
@@ -409,7 +447,7 @@ async function connectLiveAgent(session) {
 }
 
 function postLiveEnd(session) {
-  if (!session?.conversationId || !session.token) return Promise.resolve();
+  if (!session?.endRequested || !session.conversationId || !session.token) return Promise.resolve();
   return liveApiFetch(
     `/api/escalation/escalate/${encodeURIComponent(session.conversationId)}/end`,
     {
@@ -424,7 +462,7 @@ function postLiveEnd(session) {
 
 // notifyServer is false when the server already closed the chat (ChatEnded): calling
 // /end again would run releaseChat() twice and undercount the agent's load.
-export function endLiveAgentSession({ notifyServer = true } = {}) {
+function endLiveAgentSession({ notifyServer = false } = {}) {
   const session = state.liveSession;
   if (!session) return;
 
@@ -452,7 +490,18 @@ function handleServerChatEnded(session) {
   if (state.currentConversation === conv)
     appendLiveNotice("The live chat has ended.");
   endLiveAgentSession({ notifyServer: false });
-  if (hadAgent) showRatingCard(conv, "live-ended");
+  if (hadAgent && state.currentConversation === conv) showRatingCard(conv, "live-ended");
+  syncLiveChatUi();
+}
+
+export function syncSharedLiveState() {
+  const session = state.liveSession;
+  if (session && session.conversation.liveAgent?.status === "closed") {
+    // Another tab already ended this server session; never send /end again.
+    if (state.currentConversation === session.conversation) appendLiveNotice("The live chat has ended.");
+    endLiveAgentSession({ notifyServer: false });
+  }
+  syncLiveChatUi();
 }
 
 function showFallbackForm(conv, token, lastMessage) {
@@ -580,6 +629,11 @@ async function requestLiveAgentEmail() {
 // needsVerification comes from the bot's liveAgent/connectRequest. It is only
 // passed for that event; resumes after emailVerified/emailAccepted omit it.
 export async function startLiveAgentEscalation({ needsVerification } = {}) {
+  if (hasActiveLiveChat()) {
+    showToast("Your live chat is still active. Use Return to live chat to continue it.");
+    syncLiveChatUi();
+    return;
+  }
   if (state.currentConversation?.liveAgent?.status === "closed") {
     state.pendingHandoffSummary = "";
     sendLiveOutcome("session_closed");
@@ -617,6 +671,8 @@ export async function startLiveAgentEscalation({ needsVerification } = {}) {
 
   const conv =
     state.currentConversation || createCurrentConversation("Live agent request");
+  state.liveConversation = conv;
+  state.liveUnreadCount = 0;
   const session = {
     conversation: conv,
     conversationId: "",
@@ -624,7 +680,7 @@ export async function startLiveAgentEscalation({ needsVerification } = {}) {
     connection: null,
     escalated: false,
     ended: false,
-    seenMessageIds: new Set(),
+    seenMessageIds: new Set((conv.messages || []).map((message) => message.id).filter(Boolean)),
     typingTimer: null,
     typingName: null,
     statusText: null,
@@ -703,7 +759,7 @@ export async function startLiveAgentEscalation({ needsVerification } = {}) {
     if (!isLiveSessionCurrent(session)) return;
 
     state.liveAgentActive = true;
-    hideLoading();
+    if (isViewingLiveChat()) hideLoading();
     // syncLiveConversation (or an AgentJoined that already fired) may have shown
     // "Connected to …"; don't overwrite it with "waiting".
     if (session.conversation.liveAgent?.status !== "assigned") {
@@ -718,7 +774,12 @@ export async function startLiveAgentEscalation({ needsVerification } = {}) {
     sendLiveOutcome(error.status === 409 ? "session_closed" : "error");
 
     if (session.escalated) {
-      endLiveAgentSession();
+      // A network error does not close the server conversation. Keep it retryable.
+      session.connection?.stop().catch(() => {});
+      session.connection = null;
+      state.liveSession = null;
+      state.liveAgentActive = false;
+      void checkpointConversation();
     } else {
       state.liveSession = null;
       session.ended = true;
@@ -736,13 +797,8 @@ export async function startLiveAgentEscalation({ needsVerification } = {}) {
 // without re-escalating. Used when conversation has liveAgent status "pending" or "assigned".
 export async function restoreLiveAgentSession(conv) {
   if (state.liveSession) return; // Already have an active session
-
-  try {
-    await ensureWebChatInitialized();
-  } catch {
-    showToast("Chat is still loading. Please try again.");
-    return;
-  }
+  if (hasActiveLiveChat() && state.liveConversation && state.liveConversation.conversationId !== conv.conversationId) return;
+  state.liveConversation = conv;
 
   const conversationId = conv.conversationId;
   if (!conversationId) {
@@ -750,7 +806,13 @@ export async function restoreLiveAgentSession(conv) {
     return;
   }
 
-  const token = await ensureCustomerSession(conversationId);
+  let token;
+  try {
+    token = await ensureCustomerSession(conversationId, { allowCreate: false });
+  } catch {
+    showLiveStatus("The saved live chat session is unavailable or expired. The chat has not been ended.");
+    return;
+  }
   if (!token) {
     console.warn("Cannot restore live session: no customer session token");
     return;
@@ -763,7 +825,7 @@ export async function restoreLiveAgentSession(conv) {
     connection: null,
     escalated: true, // Already escalated on server
     ended: false,
-    seenMessageIds: new Set(),
+    seenMessageIds: new Set((conv.messages || []).map((message) => message.id).filter(Boolean)),
     typingTimer: null,
     typingName: null,
     statusText: null,
@@ -778,16 +840,23 @@ export async function restoreLiveAgentSession(conv) {
     if (!isLiveSessionCurrent(session)) return;
 
     state.liveAgentActive = true;
-    hideLoading();
+    if (isViewingLiveChat()) hideLoading();
     // syncLiveConversation will update status to "Connected to ..." or "Waiting..."
     await syncLiveConversation(session);
+    if (isLiveSessionCurrent(session)) {
+      setLiveStatus(session, conv.liveAgent?.status === "assigned"
+        ? `Connected to ${conv.liveAgent.assignedAgentName || "a support agent"}`
+        : "Waiting for an agent to join...", { transient: conv.liveAgent?.status === "assigned" });
+      syncLiveChatUi();
+    }
   } catch (error) {
     console.error("Failed to restore live agent session", error);
     if (state.liveSession !== session) return;
 
     state.liveSession = null;
     session.ended = true;
-    removeLiveStatusUi();
+    session.connection?.stop().catch(() => {});
+    showLiveStatus("Live chat could not reconnect. Your chat has not been ended.");
     appendLiveNotice(
       "Could not restore live chat connection. Please try again.",
     );
@@ -798,7 +867,7 @@ export async function restoreLiveAgentSession(conv) {
 // rendering, persistence and email capture, but delivers the text to the agent.
 export async function handleLiveAgentSend() {
   const session = state.liveSession;
-  if (!session || !input) return;
+  if (!session || !input || !isViewingLiveChat()) return;
 
   if (state.pendingFiles.length) {
     showToast(
@@ -857,16 +926,33 @@ export async function handleLiveAgentSend() {
   input.focus();
 }
 
-export function closeLiveAgent() {
-  if (state.liveSession) endLiveAgentSession();
+function closeLiveAgent() {
+  if (state.liveSession) endLiveAgentSession({ notifyServer: true });
   removeLiveStatusUi();
 }
 // The user clicked "End live chat" in the header.
-export function endLiveChatByUser() {
-  const conv = state.liveSession?.conversation;
+export async function endLiveChatByUser() {
+  const conv = state.liveSession?.conversation || state.liveConversation || state.currentConversation;
+  if (!state.liveSession && ["pending", "assigned"].includes(conv?.liveAgent?.status)) {
+    // The End button must still work if SignalR is temporarily disconnected.
+    try {
+      const token = await ensureCustomerSession(conv.conversationId, { allowCreate: false });
+      await liveApiFetch(`/api/escalation/escalate/${encodeURIComponent(conv.conversationId)}/end`, {
+        method: "POST", token,
+      });
+      setLiveAgentStatus(conv, "closed");
+      removeLiveStatusUi();
+      syncLiveChatUi();
+    } catch {
+      showToast("Could not end live chat. Please try again when connected.");
+    }
+    return;
+  }
   const hadAgent = conv?.liveAgent?.status === "assigned";
   state.pendingHandoffSummary = "";
+  if (state.liveSession) state.liveSession.endRequested = true;
   if (state.liveSession) sendLiveOutcome("ended");
   closeLiveAgent();
-  if (conv && hadAgent) showRatingCard(conv, "live-ended");
+  if (conv && hadAgent && state.currentConversation === conv) showRatingCard(conv, "live-ended");
+  syncLiveChatUi();
 }

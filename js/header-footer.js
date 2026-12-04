@@ -1,3 +1,11 @@
+// Attach product navigation as soon as this shared script runs, before images/fonts
+// finish loading and before the containing frame's load event.
+try {
+  if (window.parent !== window && window.parent.__CW_PERSISTENT_HOST__ === true) {
+    window.parent.__CW_PRODUCT_DOCUMENT_READY__?.(window);
+  }
+} catch { /* Standalone pages keep their normal navigation. */ }
+
 let favicon = document.querySelector("link[rel='icon']");
 
 if (!favicon) {
@@ -384,6 +392,12 @@ document.head.appendChild(style);
 
 // Inject Apps365 AI Assistant Chat Widget
 window.addEventListener("DOMContentLoaded", () => {
+  try {
+    if (window.parent !== window && window.parent.__CW_PERSISTENT_HOST__ === true) {
+      window.CopilotWidget = window.parent.CopilotWidget;
+      return;
+    }
+  } catch { /* Other embedded uses keep their existing widget. */ }
   if (document.getElementById("cw-widget")) return;
 
   const basePath = "/ChatWidget"; // Root-relative path so it works on all nested product pages
@@ -406,7 +420,7 @@ window.addEventListener("DOMContentLoaded", () => {
       <span class="cw-fluent-icon cw-icon-close cw-fab-icon-close" aria-hidden="true"></span>
     </button>
 
-    <div id="cw-widget" class="cw-widget" role="dialog" aria-label="Copilot chat">
+    <div id="cw-widget" class="cw-widget" role="dialog" aria-label="Copilot chat" hidden>
       <div class="cw-shell">
         <aside id="cw-sidebar" class="cw-sidebar" aria-label="Chat history">
           <div class="cw-sidebar-top">

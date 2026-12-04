@@ -3,12 +3,14 @@ import { FLOATING_WIDGET_SOURCE, normalizeConversationSource } from "./conversat
 import { MAX_FILE_SIZE, VERIFYING_INPUT_PLACEHOLDER } from "./config.js";
 import { state } from "./state.js";
 import { composer, fileInput, filePreviews, input, sendBtn } from "./dom.js";
-import { extractEmailFromText } from "./identity.js";
+import { extractEmailFromText, initializeUserIdentity } from "./identity.js";
 import { escapeHtml, formatFileSize, getFileExtension, showToast } from "./ui-utils.js";
 import { hideLoading } from "./messages.js";
-import { ensureWebChatInitialized } from "./directline.js";
+import { ensureWebChatInitialized, prepareBotConversation, restoreSession } from "./directline.js";
+import { isViewingLiveChat } from "./session-continuity.js";
 import { getActiveLiveAgentEmailGate } from "./live-email-gate.js";
-import { appendLiveNotice, handleLiveAgentSend } from "./live-agent.js";
+import { appendLiveNotice, handleLiveAgentSend, restoreLiveAgentSession } from "./live-agent.js";
+import { getActivityMetadata } from "./client-metadata.js";
 
 export function sendMessage(text, additionalChannelData = {}) {
   if (!state.store || !text) return;
@@ -18,8 +20,8 @@ export function sendMessage(text, additionalChannelData = {}) {
     payload: {
       text,
       channelData: {
-        pageUrl: window.location.href,
-        userIp: state.userPublicIp,
+        ...getActivityMetadata(),
+        cwMessageId: crypto.randomUUID(),
         ...additionalChannelData,
       },
     },
@@ -114,9 +116,28 @@ function renderFilePreviews() {
 }
 
 export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
-  if (state.liveAgentActive) {
+  await restoreSession();
+  if (isViewingLiveChat() && !state.liveAgentActive) {
+    if (!state.liveSession && state.currentConversation) await restoreLiveAgentSession(state.currentConversation);
+  }
+  if (isViewingLiveChat() && !state.liveAgentActive) {
+    showToast("Live chat is reconnecting. Please try again shortly.");
+    return;
+  }
+  if (isViewingLiveChat() && state.liveAgentActive) {
     await handleLiveAgentSend();
     return;
+  }
+  if (state.isReconnectingConversation) {
+    showToast("This saved chat is reconnecting. Please try again shortly.");
+    return;
+  }
+  if (state.currentConversation?.conversationId && !state.store) {
+    try { if (!await prepareBotConversation()) return; }
+    catch (error) {
+      showToast("Could not reconnect to this saved chat. Please try again.");
+      return;
+    }
   }
 
   // LIVE AGENT EMAIL GATE: the email goes to the bot, which checks the customer and
@@ -159,7 +180,8 @@ export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
   if (!text && !filesToSend.length) return;
 
   try {
-    await ensureWebChatInitialized();
+    await initializeUserIdentity();
+    if (!await prepareBotConversation()) return;
   } catch {
     showToast("Chat is still loading. Please try again.");
     return;
@@ -183,8 +205,8 @@ export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
           ...(text ? { text } : {}),
           attachments: filesToSend.map((item) => ({ blob: item.file })),
           channelData: {
-            pageUrl: window.location.href,
-            userIp: state.userPublicIp,
+            ...getActivityMetadata(),
+            cwMessageId: crypto.randomUUID(),
             ...(getActiveLiveAgentEmailGate()
               ? { liveAgentEmailGate: true }
               : {}),
@@ -231,6 +253,7 @@ export function updateSendButton() {
   autoResizeInput();
   if (!sendBtn || !input) return;
   const canSend =
+    (!state.isReconnectingConversation || isViewingLiveChat()) &&
     !state.isWaitingForResponse &&
     (input.value.trim().length > 0 || state.pendingFiles.length > 0);
   sendBtn.disabled = !canSend;

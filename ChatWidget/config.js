@@ -11,6 +11,9 @@ export const MAX_FILE_SIZE = 4 * 1024 * 1024; // Direct Line channel limit
 export const API_BASE_URL =
   "https://knowledgebaseagentr-azhkdfendtachngp.westus3-01.azurewebsites.net";
 export const BRANDING_REFRESH_COOLDOWN_MS = 15_000;
+export const PUBLIC_IP_URL = "https://api.ipify.org?format=json";
+export const IP_LOCATION_API_BASE_URL = "https://ipapi.co";
+export const CLIENT_METADATA_TIMEOUT_MS = 4000;
 export const DEFAULT_BRAND_LOGO_URL =
   "https://ik.imagekit.io/zn4au2jftpm5/CLAILogo.svg";
 export const ENABLE_FALLBACK_FORM = false;

@@ -5,29 +5,40 @@ import { hydrateIcons } from "./icons.js";
 import { KB_SITE_SEARCH_SOURCE, normalizeConversationSource } from "./conversation-persistence.mjs";
 import { state } from "./state.js";
 import { attachBtn, endLiveBtn, expandBtn, fab, fileInput, header, input, newChatBtn, quickReplyBtns, searchInput, sendBtn, sidebarBackdrop, sidebarNewChatBtn, sidebarToggleBtn, widget } from "./dom.js";
-import { loadConversations } from "./conversation-store.js";
 import { branding, refreshBranding } from "./branding-ui.js";
 import { showToast } from "./ui-utils.js";
 import { closeSidebar, closeWidget, onDragEnd, onDragMove, openSidebar, openWidget, renderHistoryList, toggleExpand, toggleSidebar, toggleWidget, updateSidebarToggleState } from "./shell.js";
-import { ensureWebChatInitialized, startNewConversation } from "./directline.js";
+import { ensureWebChatInitialized, restoreSession, startNewConversation } from "./directline.js";
 import { addPendingFiles, handleAttachClick, handleSend, initComposerInput, updateSendButton } from "./composer.js";
-import { endLiveAgentSession, endLiveChatByUser } from "./live-agent.js";
+import { endLiveChatByUser, syncSharedLiveState } from "./live-agent.js";
+import { bootstrapSharedConversation, checkpointConversation, isViewingLiveChat, readWidgetView, saveDirectLineTransport, saveWidgetView } from "./session-continuity.js";
+import { installProductNavigation, isProductContentFrame } from "./product-navigation.js";
+import { initializeUserIdentity } from "./identity.js";
+import { hideEmptyState, hideLoading, renderActivity, showLoading } from "./messages.js";
+import { collectClientMetadata } from "./client-metadata.js";
+import { queueConversationSave } from "./conversation-store.js";
+import { canUseRemotePersistence } from "./config.js";
 
 function main() {
+  if (isProductContentFrame()) {
+    for (const element of [widget, fab, state.webchatDiv]) {
+      if (element) element.style.display = "none";
+    }
+    window.CopilotWidget = window.parent.CopilotWidget;
+    return;
+  }
 
   if (!widget || !fab || !header || !state.webchatDiv) return;
 
   // Fill in every static icon span (expand, collapse, close, search, add,
   // panel-open/closed, sparkle, attach, send)
   hydrateIcons(document);
-  fetch("https://api.ipify.org?format=json")
-    .then((r) => r.json())
-    .then((data) => {
-      state.userPublicIp = data.ip || "";
-    })
-    .catch(() => {
-      state.userPublicIp = "";
-    });
+  void collectClientMetadata((conv) => {
+    void checkpointConversation();
+    if (conv.messages?.length && (!canUseRemotePersistence || conv.email || state.currentUserEmail)) {
+      queueConversationSave(conv, true);
+    }
+  });
   if (window.marked) {
     marked.setOptions({ breaks: true, gfm: true });
   }
@@ -45,7 +56,8 @@ function main() {
     if (fileInput.files?.length) addPendingFiles(fileInput.files);
   });
   newChatBtn?.addEventListener("click", () => closeWidget());
-  sidebarNewChatBtn?.addEventListener("click", () => {
+  sidebarNewChatBtn?.addEventListener("click", async () => {
+    await restoreSession();
     startNewConversation();
 
     if (state.isExpanded) {
@@ -128,11 +140,31 @@ function main() {
   );
   document.addEventListener("touchend", onDragEnd);
 
-  // Tab closed / navigated away mid live chat: end it so the agent isn't left with an
-  // orphaned chat. The /end fetch uses keepalive so it survives the unload. No-op otherwise.
+  // Navigation/refresh only disconnects the browser; it must never end live chat.
   window.addEventListener("pagehide", () => {
+    saveWidgetView();
+    saveDirectLineTransport();
     branding.cleanup({ revive: true });
-    if (state.liveSession) endLiveAgentSession();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") void checkpointConversation();
+  });
+  installProductNavigation(() => state.isOpen || !!state.currentConversation || !!state.liveConversation || !!state.liveSession);
+  setInterval(() => {
+    saveDirectLineTransport();
+    void checkpointConversation();
+  }, 15000);
+  window.addEventListener("cw:shared-update", ({ detail }) => {
+    if (detail.messages.length) {
+      hideEmptyState();
+      detail.messages.forEach(renderActivity);
+      const last = detail.messages[detail.messages.length - 1];
+      if (last.from?.role === "user" && !isViewingLiveChat()) showLoading();
+      else hideLoading();
+    }
+    syncSharedLiveState();
+    renderHistoryList(searchInput?.value || "");
+    updateSendButton();
   });
 
   window.addEventListener("resize", () => {
@@ -159,6 +191,7 @@ function main() {
 
   updateSendButton();
   updateSidebarToggleState();
+  renderHistoryList(searchInput?.value || "");
   void refreshBranding({ force: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void refreshBranding();
@@ -170,16 +203,14 @@ function main() {
       void refreshBranding({ force: true });
     }
   });
-  void loadConversations();
-  if (window.requestIdleCallback) {
-    window.requestIdleCallback(() => {
-      void ensureWebChatInitialized().catch(() => {});
-    });
-  } else {
-    setTimeout(() => {
-      void ensureWebChatInitialized().catch(() => {});
-    }, 1000);
-  }
+  void (async () => {
+    await initializeUserIdentity();
+    await bootstrapSharedConversation();
+    const savedView = readWidgetView();
+    if (savedView.isExpanded && !state.isExpanded) toggleExpand();
+    if (savedView.isOpen && !state.isOpen) openWidget();
+    await restoreSession();
+  })();
   // Public API lets an external page control the widget.
   window.CopilotWidget = {
     open() {
