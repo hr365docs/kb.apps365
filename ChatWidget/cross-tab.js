@@ -1,4 +1,4 @@
-// Encrypted cross-tab checkpoints. Widget visibility and selected chats stay local.
+// Encrypted cross-tab checkpoints and initial visibility for newly opened tabs.
 const ACTIVE_KEY = "cw-shared-active-v1";
 const THREAD_PREFIX = "cw-shared-thread-v1:";
 const CHANNEL_NAME = "cw-chat-tabs-v1";
@@ -15,7 +15,8 @@ const candidates = new Map();
 const streamLocks = new Map();
 
 function valid(record) {
-  return record?.version === 1 && typeof record.threadId === "string" && record.threadId.length > 0 &&
+  return record?.version === 1 && typeof record.threadId === "string" &&
+    (record.viewOnly === true ? record.threadId === "" && record.encrypted === "" : record.threadId.length > 0) &&
     typeof record.publisher === "string" && record.publisher.length <= 128 &&
     record.threadId.length <= 512 && typeof record.encrypted === "string" && record.encrypted.length <= 1500000 &&
     typeof record.isOpen === "boolean" && Number.isFinite(record.updatedAt) &&
@@ -75,6 +76,19 @@ export function publishSharedCheckpoint(encrypted, threadId, isOpen) {
     if (!active || document.hasFocus() || active.publisher === tabId) localStorage.setItem(ACTIVE_KEY, JSON.stringify(record));
   } catch { /* Broadcast still works when persistent storage is unavailable. */ }
   channel?.postMessage({ type: "state", record });
+  return record;
+}
+
+// Empty New Conversation screens have no thread or encrypted transcript to share.
+// Only live startup replies use this visibility record; it never becomes a chat.
+export function publishSharedView(isOpen) {
+  publicationClock = Math.max(Date.now(), publicationClock + 1);
+  const record = { version: 1, publisher: tabId, threadId: "", encrypted: "", viewOnly: true,
+    isOpen: !!isOpen, updatedAt: publicationClock };
+  try {
+    const active = read(ACTIVE_KEY);
+    if (!active || document.hasFocus() || active.publisher === tabId) localStorage.setItem(ACTIVE_KEY, JSON.stringify(record));
+  } catch { /* Live BroadcastChannel replies still work without storage. */ }
   return record;
 }
 

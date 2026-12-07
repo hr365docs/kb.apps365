@@ -2,7 +2,7 @@
 import { state } from "./state.js";
 import { encryptStorageValue, decryptStorageValue } from "./storage-api.js";
 import { LIVE_SESSION_STORAGE_PREFIX } from "./config.js";
-import { getInitialSharedCheckpoint, initializeCrossTab, publishSharedCheckpoint } from "./cross-tab.js";
+import { getInitialSharedCheckpoint, initializeCrossTab, publishSharedCheckpoint, publishSharedView } from "./cross-tab.js";
 import { confirmCustomerSession, ensureCustomerSession, liveApiFetch, recoverRejectedCustomerSession } from "./customer-session.js";
 
 const CHECKPOINT_KEY = "cw-active-chat-v1";
@@ -69,6 +69,7 @@ function importSharedCredentials(saved) {
 
 function publishCurrentCheckpoint() {
   const id = state.currentConversation?.conversationId || state.liveConversation?.conversationId;
+  if (!id) return sharedReady || viewChangedExplicitly ? publishSharedView(state.isOpen) : null;
   const encrypted = sessionStorage.getItem(CHECKPOINT_KEY);
   if (!id || id !== savedThreadId || !encrypted) return null;
   // A failed restoration must not replace the last useful shared snapshot with
@@ -80,6 +81,7 @@ function publishCurrentCheckpoint() {
 }
 
 async function receiveSharedCheckpoint(record) {
+  if (record.viewOnly === true) return;
   const versionKey = `${record.threadId}:${record.publisher}`;
   if (!sharedReady || (appliedShared.get(versionKey) || 0) >= record.updatedAt) return;
   appliedShared.set(versionKey, record.updatedAt);
@@ -131,7 +133,11 @@ export function bootstrapSharedConversation() {
     } });
     const record = await getInitialSharedCheckpoint();
     await prepareFreshVisit(record);
-    if (record) {
+    if (record?.viewOnly === true) {
+      if (!viewChangedExplicitly && !sessionStorage.getItem(VIEW_KEY)) {
+        sessionStorage.setItem(VIEW_KEY, JSON.stringify({ isOpen: record.isOpen, isExpanded: false }));
+      }
+    } else if (record) {
       const saved = JSON.parse(await decryptStorageValue(record.encrypted));
       if (!state.currentUserEmail || !saved.email || state.currentUserEmail === saved.email) {
         const localEncrypted = sessionStorage.getItem(CHECKPOINT_KEY);
@@ -170,6 +176,9 @@ export function saveWidgetView({ explicit = false } = {}) {
       isOpen: state.isOpen, isExpanded: state.isExpanded,
     }));
   } catch { /* Storage can be disabled. */ }
+  if (explicit && !state.currentConversation?.conversationId && !state.liveConversation?.conversationId) {
+    publishSharedView(state.isOpen);
+  }
 }
 
 export function saveDirectLineTransport() {

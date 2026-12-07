@@ -49,6 +49,8 @@ export function getActivityMetadata() {
     // Anonymous bot chats still use the bot's writer; the email-scoped widget
     // save endpoint cannot create them. Preserve any caller-supplied flag.
     clientPersistsConversation: canUseRemotePersistence && Boolean(state.currentUserEmail),
+    // Tells the bot this client verifies OTPs in a dialog.
+    otpDialog: true,
   };
 }
 

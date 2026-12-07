@@ -16,6 +16,7 @@ import { clearLiveOutcomeNotice, restoreLiveAgentSession, startLiveAgentEscalati
 import { bootstrapSharedConversation, checkpointConversation, clearConversationCheckpoint, getDirectLineTransport, hasActiveLiveChat, reconnectDirectLine, restoreConversationCheckpoint, saveDirectLineTransport } from "./session-continuity.js";
 import { acquireBotStream, releaseBotStreams } from "./cross-tab.js";
 import { getActivityMetadata, getClientMetadata, trackConversationMetadata } from "./client-metadata.js";
+import { closeOtpDialog, handleOtpEvent, restoreOtpDialog } from "./otp-dialog.js";
 
 let chatStarted = false;
 let webChatInitPromise = null;
@@ -91,6 +92,7 @@ function createStore() {
 
     if (!isReplay && action.type === "DIRECT_LINE/POST_ACTIVITY") {
       const activity = action.payload.activity;
+      if (activity.type === "event" || activity.channelData?.excludeFromTranscript === true) return next(action);
       const hasText = activity.text && activity.text.trim();
       const attachments = Array.isArray(activity.attachments)
         ? activity.attachments
@@ -112,6 +114,11 @@ function createStore() {
       const isUserMessage = activity.from?.role === "user" ||
         (activity.from?.role !== "bot" && !!activity.channelData?.cwMessageId);
       if (
+        activity.type === "event" &&
+        ["conversation/otpState", "conversation/otpResult"].includes(activity.name)
+      ) {
+        if (!isReplay) handleOtpEvent(activity, state.directLine?.conversationId);
+      } else if (
         activity.type === "event" &&
         activity.name === "conversation/ratingRequest"
       ) {
@@ -139,6 +146,7 @@ function createStore() {
         // This is an outbound-only protocol event.
       } else if (
         activity.type === "message" &&
+        activity.channelData?.excludeFromTranscript !== true &&
         activity.from
       ) {
         clearLiveOutcomeNotice();
@@ -471,6 +479,7 @@ function handleNewMessage(activity) {
 }
 
 export async function loadConversation(conv, { connectBot = false } = {}) {
+  closeOtpDialog();
   if (state.botConversation && getConversationKey(conv) === getConversationKey(state.botConversation)) conv = state.botConversation;
   clearRatingIdleTimer();
   if (conv !== state.currentConversation) {
@@ -541,6 +550,7 @@ export async function loadConversation(conv, { connectBot = false } = {}) {
 }
 
 export function startNewConversation() {
+  closeOtpDialog();
   if (state.liveSession) state.liveConversation = state.liveSession.conversation;
   clearRatingIdleTimer();
   clearLiveAgentEmailGate();
@@ -583,6 +593,7 @@ export async function prepareBotConversation() {
     throw new Error("The bot connection does not match the selected conversation");
   }
   saveDirectLineTransport();
+  if (conv) await restoreOtpDialog(conv);
   return true;
 }
 

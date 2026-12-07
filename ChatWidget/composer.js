@@ -11,6 +11,7 @@ import { isViewingLiveChat } from "./session-continuity.js";
 import { getActiveLiveAgentEmailGate } from "./live-email-gate.js";
 import { appendLiveNotice, handleLiveAgentSend, restoreLiveAgentSession } from "./live-agent.js";
 import { getActivityMetadata } from "./client-metadata.js";
+import { isOtpPending, showOtpDialog } from "./otp-dialog.js";
 
 export function sendMessage(text, additionalChannelData = {}) {
   if (!state.store || !text) return;
@@ -116,6 +117,10 @@ function renderFilePreviews() {
 }
 
 export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
+  if (isOtpPending(state.currentConversation?.conversationId)) {
+    showOtpDialog();
+    return;
+  }
   await restoreSession();
   if (isViewingLiveChat() && !state.liveAgentActive) {
     if (!state.liveSession && state.currentConversation) await restoreLiveAgentSession(state.currentConversation);
@@ -182,6 +187,7 @@ export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
   try {
     await initializeUserIdentity();
     if (!await prepareBotConversation()) return;
+    if (isOtpPending(state.currentConversation?.conversationId)) { showOtpDialog(); return; }
   } catch {
     showToast("Chat is still loading. Please try again.");
     return;
