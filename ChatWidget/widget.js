@@ -5,7 +5,7 @@ import { hydrateIcons } from "./icons.js";
 import { KB_SITE_SEARCH_SOURCE, normalizeConversationSource } from "./conversation-persistence.mjs";
 import { state } from "./state.js";
 import { attachBtn, endLiveBtn, expandBtn, fab, fileInput, header, input, newChatBtn, quickReplyBtns, searchInput, sendBtn, sidebarBackdrop, sidebarNewChatBtn, sidebarToggleBtn, widget } from "./dom.js";
-import { branding, refreshBranding } from "./branding-ui.js";
+import { applyCachedBranding, branding, refreshBranding } from "./branding-ui.js";
 import { showToast } from "./ui-utils.js";
 import { closeSidebar, closeWidget, onDragEnd, onDragMove, openSidebar, openWidget, renderHistoryList, toggleExpand, toggleSidebar, toggleWidget, updateSidebarToggleState } from "./shell.js";
 import { ensureWebChatInitialized, restoreSession, startNewConversation } from "./directline.js";
@@ -192,6 +192,7 @@ function main() {
   updateSendButton();
   updateSidebarToggleState();
   renderHistoryList(searchInput?.value || "");
+  applyCachedBranding();
   void refreshBranding({ force: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void refreshBranding();

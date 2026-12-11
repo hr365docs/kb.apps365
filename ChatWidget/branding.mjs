@@ -2,19 +2,17 @@
 // Pure helpers plus a controller that takes its API access by injection so it can be tested.
 // The browser never talks to SharePoint: settings and the logo file come from the Node API.
 
-export const DEFAULT_ASSISTANT_DISPLAY_NAME = "APPs 365 AI Assistant";
+// Fallback only: used when HR365CASettings has no AssistantName or cannot be read.
+export const DEFAULT_ASSISTANT_DISPLAY_NAME = "Apps 365 AI Assistant";
 export const BRANDING_SETTINGS_LIST_TITLE = "HR365CASettings";
 
-const LEGACY_DEFAULT_NAME = /^apps\s*365$/i;
 const DATA_IMAGE_URL =
   /^data:image\/(?:avif|bmp|gif|jpe?g|png|svg\+xml|webp)(?:;[^,]*)?,/i;
 
+// The configured AssistantName is shown exactly as saved; nothing is appended.
 export function formatAssistantDisplayName(value) {
   const name = String(value ?? "").trim();
-  if (!name || LEGACY_DEFAULT_NAME.test(name)) {
-    return DEFAULT_ASSISTANT_DISPLAY_NAME;
-  }
-  return /AI Assistant$/i.test(name) ? name : `${name} AI Assistant`;
+  return name || DEFAULT_ASSISTANT_DISPLAY_NAME;
 }
 
 // AllSettings is JSON stored in a Note field; anything unusable yields {}.

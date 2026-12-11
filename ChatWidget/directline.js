@@ -355,6 +355,38 @@ export function waitForDirectLineConversationId(timeoutMs = 20000) {
   });
 }
 
+// WebChat only posts activities while its store is connected: a WEB_CHAT/SEND_MESSAGE
+// dispatched earlier still renders locally (our middleware sees POST_ACTIVITY) but is
+// silently dropped and never reaches the bot. Resolves true once the store can send.
+const WEBCHAT_READY_STATUSES = new Set(["connected", "reconnected"]);
+export function waitForWebChatReady(timeoutMs = 20000) {
+  const store = state.store;
+  if (!store?.getState || !store?.subscribe) return Promise.resolve(false);
+  const status = () => store.getState()?.connectivityStatus;
+  // Older WebChat builds without connectivityStatus: fall back to the Direct Line status.
+  if (status() === undefined) {
+    return waitForDirectLineConversationId(timeoutMs).then((id) => !!id);
+  }
+  if (WEBCHAT_READY_STATUSES.has(status())) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    let unsubscribe = null;
+    let settled = false;
+    const finish = (ready) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsubscribe?.();
+      resolve(ready);
+    };
+    const timer = setTimeout(() => finish(WEBCHAT_READY_STATUSES.has(status())), timeoutMs);
+    unsubscribe = store.subscribe(() => {
+      if (state.store !== store) finish(false);
+      else if (WEBCHAT_READY_STATUSES.has(status())) finish(true);
+    });
+  });
+}
+
 // The only place a conversation record is created. It runs when currentConversation is
 // null, which only happens on first load or after startNewConversation().
 export function createCurrentConversation(preview, source = state.nextConversationSource) {
@@ -592,6 +624,8 @@ export async function prepareBotConversation() {
   if (conv?.conversationId && await waitForDirectLineConversationId() !== conv.conversationId) {
     throw new Error("The bot connection does not match the selected conversation");
   }
+  if (!await waitForWebChatReady()) throw new Error("The bot connection is not ready yet");
+  if (conv && state.currentConversation !== conv) return false;
   saveDirectLineTransport();
   if (conv) await restoreOtpDialog(conv);
   return true;
@@ -604,6 +638,12 @@ export function restoreSession() {
     await initializeUserIdentity();
     await bootstrapSharedConversation();
     await restoreConversationCheckpoint();
+    // No saved chat to resume: start the bot connection now, alongside the history
+    // request, instead of after it. It is the same call the empty-state branch below
+    // makes once history has loaded, so it only runs earlier.
+    if (!state.currentConversation && !chatStarted) {
+      void ensureWebChatInitialized().catch(() => {});
+    }
     // History must still load if reconnecting an old bot/live transport fails.
     const historyLoad = loadConversations();
     if (state.liveConversation && hasActiveLiveChat() && !state.liveSession) {

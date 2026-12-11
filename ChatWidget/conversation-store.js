@@ -47,6 +47,17 @@ async function getLocalConversationStorageKey(scope) {
   return localStorageKeys.get(scope);
 }
 
+// Live-chat images keep their stored id (an upload still in progress has none yet).
+// Stored server messages name it "id"; widget transcripts name it "liveAttachmentId".
+const LIVE_ATTACHMENT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function savedLiveAttachmentId(att) {
+  const id = String(att?.liveAttachmentId || "");
+  if (id && !id.startsWith("pending-")) return id;
+  // Only the API's own UUID ids count, never ids of other (bot) attachments.
+  const serverId = String(att?.id || "");
+  return LIVE_ATTACHMENT_UUID.test(serverId) && !att?.contentUrl ? serverId : "";
+}
+
 function cloneConversationForStorage(
   conv,
   { includeContentUrl = false } = {},
@@ -62,6 +73,7 @@ function cloneConversationForStorage(
         ? message.attachments.map((att) => ({
             name: att.name || "Attachment",
             contentType: att.contentType || "",
+            ...(savedLiveAttachmentId(att) ? { liveAttachmentId: savedLiveAttachmentId(att) } : {}),
             ...(includeContentUrl
               ? {
                   contentUrl: att.contentUrl || "",
@@ -177,6 +189,7 @@ function sanitizeStoredMessages(rawMessages) {
             contentType: att.contentType || "",
             contentUrl: att.contentUrl || "",
             thumbnailUrl: att.thumbnailUrl || "",
+            ...(savedLiveAttachmentId(att) ? { liveAttachmentId: savedLiveAttachmentId(att) } : {}),
           }))
         : [];
 
@@ -267,6 +280,7 @@ function serializeConversation(conv, { includeContentUrl = false } = {}) {
           ? message.attachments.map((att) => ({
               name: att.name || "Attachment",
               contentType: att.contentType || "",
+              ...(savedLiveAttachmentId(att) ? { liveAttachmentId: savedLiveAttachmentId(att) } : {}),
               ...(includeContentUrl
                 ? {
                     contentUrl: att.contentUrl || "",
@@ -285,6 +299,42 @@ function serializeConversation(conv, { includeContentUrl = false } = {}) {
   };
 }
 
+// A live-chat message can be stored twice: the API's copy (server id) and this
+// widget's copy (customer "cm-…", agent "agent-<server id>"). Show only the widget's
+// copy when both exist (same rules as the API's merge, incl. older items).
+function dropServerCopies(rawMessages) {
+  if (!Array.isArray(rawMessages)) return [];
+  const ids = new Set(rawMessages.map((m) => m?.id).filter(Boolean));
+  const attachmentIds = new Set();
+  const widgetCustomerTexts = [];
+  for (const m of rawMessages) {
+    const id = String(m?.id || "");
+    if (!id.startsWith("cm-") && !id.startsWith("agent-")) continue;
+    for (const a of Array.isArray(m.attachments) ? m.attachments : []) {
+      if (a?.liveAttachmentId) attachmentIds.add(a.liveAttachmentId);
+    }
+    const text = String(m.content ?? m.text ?? "").trim();
+    if (id.startsWith("cm-") && text) {
+      widgetCustomerTexts.push({ text, at: Date.parse(m.timestamp) || 0 });
+    }
+  }
+  return rawMessages.filter((m) => {
+    const id = String(m?.id || "");
+    if (!LIVE_ATTACHMENT_UUID.test(id)) return true; // not an API copy
+    if (ids.has(`agent-${id}`)) return false;
+    if (m.clientMessageId && ids.has(m.clientMessageId)) return false;
+    const atts = Array.isArray(m.attachments) ? m.attachments : [];
+    if (atts.length && atts.every((a) => a?.id && attachmentIds.has(a.id))) return false;
+    // API copies always carry senderName; the widget's own (bot-chat) messages don't.
+    if (m.role === "user" && Object.prototype.hasOwnProperty.call(m, "senderName")) {
+      const text = String(m.content ?? "").trim();
+      const at = Date.parse(m.timestamp) || 0;
+      if (text && widgetCustomerTexts.some((w) => w.text === text && Math.abs(w.at - at) <= 120000)) return false;
+    }
+    return true;
+  });
+}
+
 function parseConversationItem(item) {
   const rawDetails = item.ConversationDetails || "";
   let parsed = {};
@@ -296,7 +346,7 @@ function parseConversationItem(item) {
     }
   }
 
-  const messages = sanitizeStoredMessages(parsed.messages || []);
+  const messages = sanitizeStoredMessages(dropServerCopies(parsed.messages || []));
   const previewSource = messages[messages.length - 1] || {
     text: parsed.title || "",
   };

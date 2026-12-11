@@ -777,6 +777,45 @@ body {
     padding: 20px 14px;
     text-align: center;
 }
+/* Live-chat images (customer ⇄ agent): click opens the full image. */
+a.cw-live-attach {
+    cursor: zoom-in;
+    text-decoration: none;
+    color: inherit;
+}
+.cw-live-attach-fallback {
+    display: none;
+    padding: 12px;
+    font-size: 12px;
+    color: #64748b;
+    text-align: center;
+    word-break: break-word;
+}
+.cw-live-attach.is-loading {
+    background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+    background-size: 200% 100%;
+    animation: cw-live-attach-shimmer 1.2s linear infinite;
+}
+.cw-live-attach.is-loading img,
+.cw-live-attach.is-failed img {
+    display: none;
+}
+.cw-live-attach.is-failed {
+    cursor: default;
+}
+.cw-live-attach.is-failed .cw-live-attach-fallback {
+    display: block;
+}
+@keyframes cw-live-attach-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+.cw-agent-attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+}
 .cw-user-attach-ext {
     font-size: 13px;
     font-weight: 700;
@@ -1189,6 +1228,17 @@ body {
   background: var(--cw-primary);
   border-color: var(--cw-primary);
   color: #fff;
+}
+/* After a choice is made: no hover change, no pointer; the chosen one stays highlighted. */
+.cw-support-select-btn:disabled {
+  cursor: default;
+}
+.cw-support-select-btn:disabled:not(.is-selected):hover {
+  background: #fff;
+  border-color: #dfe6f1;
+}
+.cw-support-select-btn:disabled:not(.is-selected) {
+  opacity: 0.6;
 }
 .cw-support-select-btn:focus-visible {
   outline: 2px solid var(--cw-primary);
@@ -2231,4 +2281,41 @@ body {
   #cw-expand-btn {
     display: none;
   }
+}
+
+/* Conversation closed after its live chat ended (live-agent.js syncClosedConversationLock). */
+.cw-closed-conversation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin: 0 12px 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--cw-primary-border-light);
+    border-radius: 12px;
+    background: var(--cw-primary-fill-light);
+    color: #1e293b;
+    font-size: 13px;
+    line-height: 18px;
+}
+.cw-closed-conversation button {
+    flex: none;
+    min-height: 32px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--cw-primary);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.cw-closed-conversation button:focus-visible {
+    outline: 2px solid var(--cw-primary);
+    outline-offset: 2px;
+}
+.cw-composer.is-conversation-closed .cw-composer-input {
+    cursor: not-allowed;
+    opacity: 0.7;
 }

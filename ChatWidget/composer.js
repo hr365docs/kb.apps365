@@ -9,12 +9,14 @@ import { hideLoading } from "./messages.js";
 import { ensureWebChatInitialized, prepareBotConversation, restoreSession } from "./directline.js";
 import { isViewingLiveChat } from "./session-continuity.js";
 import { getActiveLiveAgentEmailGate } from "./live-email-gate.js";
-import { appendLiveNotice, handleLiveAgentSend, restoreLiveAgentSession } from "./live-agent.js";
+import { appendLiveNotice, handleLiveAgentSend, isConversationClosed, restoreLiveAgentSession } from "./live-agent.js";
 import { getActivityMetadata } from "./client-metadata.js";
 import { isOtpPending, showOtpDialog } from "./otp-dialog.js";
 
+// Returns true when the message was handed to WebChat.
 export function sendMessage(text, additionalChannelData = {}) {
-  if (!state.store || !text) return;
+  if (!state.store || !text) return false;
+  if (isConversationClosed()) return false;
 
   state.store.dispatch({
     type: "WEB_CHAT/SEND_MESSAGE",
@@ -27,6 +29,7 @@ export function sendMessage(text, additionalChannelData = {}) {
       },
     },
   });
+  return true;
 }
 
 export function addPendingFiles(fileList) {
@@ -117,6 +120,11 @@ function renderFilePreviews() {
 }
 
 export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
+  // The live chat in this conversation has ended; it accepts no further messages.
+  if (isConversationClosed()) {
+    showToast("This conversation has ended. Start a new conversation to continue.");
+    return;
+  }
   if (isOtpPending(state.currentConversation?.conversationId)) {
     showOtpDialog();
     return;
@@ -259,6 +267,7 @@ export function updateSendButton() {
   autoResizeInput();
   if (!sendBtn || !input) return;
   const canSend =
+    !isConversationClosed() &&
     (!state.isReconnectingConversation || isViewingLiveChat()) &&
     !state.isWaitingForResponse &&
     (input.value.trim().length > 0 || state.pendingFiles.length > 0);
@@ -268,6 +277,40 @@ export function updateSendButton() {
 // Runs once at startup (same position in the init sequence as before): makes programmatic
 // input.value assignments resize the textarea.
 export function initComposerInput() {
+  // Browsers expose copied screenshots as image files on the clipboard. Route
+  // them through the same pending-file path as the attachment picker so they
+  // get the existing preview, size check, and send behavior.
+  input?.addEventListener("paste", (event) => {
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+
+    const pastedImages = [];
+    const items = Array.from(clipboard.items || []);
+    items.forEach((item, index) => {
+      if (item.kind !== "file" || !item.type.startsWith("image/")) return;
+      const file = item.getAsFile();
+      if (!file) return;
+
+      const extension = file.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+      const name = file.name || `pasted-image-${Date.now()}-${index + 1}.${extension}`;
+      pastedImages.push(file.name ? file : new File([file], name, { type: file.type }));
+    });
+
+    // Some browsers populate files without exposing matching clipboard items.
+    if (!pastedImages.length) {
+      Array.from(clipboard.files || []).forEach((file, index) => {
+        if (!file.type.startsWith("image/")) return;
+        const extension = file.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+        const name = file.name || `pasted-image-${Date.now()}-${index + 1}.${extension}`;
+        pastedImages.push(file.name ? file : new File([file], name, { type: file.type }));
+      });
+    }
+
+    if (!pastedImages.length) return;
+    event.preventDefault();
+    addPendingFiles(pastedImages);
+  });
+
   if (input && input.tagName === "TEXTAREA") {
     const valueDesc = Object.getOwnPropertyDescriptor(
       HTMLTextAreaElement.prototype,

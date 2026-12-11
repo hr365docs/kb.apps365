@@ -2,11 +2,12 @@
 import { hydrateIcons } from "./icons.js";
 import { BOT_RESPONSE_TIMEOUT_MS, DEFAULT_BRAND_LOGO_URL } from "./config.js";
 import { state } from "./state.js";
-import { attachBtn, body, input, sendBtn } from "./dom.js";
+import { attachBtn, body, composer, input, sendBtn } from "./dom.js";
 import { queueConversationSave } from "./conversation-store.js";
 import { syncBrandLogos, updateEmptyStateGreeting } from "./branding-ui.js";
 import { clearMessages, escapeHtml, fluentIconHtml, renderChatAttachmentCard, renderMarkdown, scrollToBottom, scrollToMessageStart, showToast } from "./ui-utils.js";
-import { ensureWebChatInitialized } from "./directline.js";
+import { ensureWebChatInitialized, waitForWebChatReady } from "./directline.js";
+import { hydrateLiveAttachments } from "./live-attachments.js";
 import { sendMessage, updateSendButton } from "./composer.js";
 
 const feedbackCache = {};
@@ -24,15 +25,63 @@ function bindSupportSelectButtons(container) {
     });
   }
 
+  let submitted = false;
+  function setSupportButtonsDisabled(disabled) {
+    container.querySelectorAll(".cw-support-select-btn").forEach((button) => {
+      button.disabled = disabled;
+    });
+    container.classList.toggle("is-submitted", disabled);
+  }
+
   async function sendSupportSelection(button, supportType, label) {
+    if (submitted) return;
+    submitted = true;
     selectSupportButton(button);
+    setSupportButtonsDisabled(true);
+
+    // Show the choice and the typing indicator at once, then send as soon as the bot
+    // connection is ready. The real send carries the same id, so renderActivity()
+    // recognises this bubble as already shown instead of drawing a second one.
+    const cwMessageId = crypto.randomUUID();
+    state.renderedMessageIds.add(cwMessageId);
+    const pendingBubble = appendUserMessage({
+      id: cwMessageId,
+      type: "message",
+      text: label,
+      from: { id: state.userId, role: "user" },
+      timestamp: new Date().toISOString(),
+    });
+    showLoading();
+
+    // The user started a new chat or opened another one while we were connecting:
+    // that view has already been redrawn, so leave it alone and send nothing.
+    const abandoned = () => !container.isConnected;
+    const undo = () => {
+      if (abandoned()) return;
+      state.renderedMessageIds.delete(cwMessageId);
+      pendingBubble?.remove();
+      hideLoading();
+      submitted = false;
+      setSupportButtonsDisabled(false);
+      selectSupportButton(null);
+    };
+
     try {
       await ensureWebChatInitialized();
+      // Sending before WebChat is connected never reaches the bot, so wait for it.
+      if (!await waitForWebChatReady()) throw new Error("Bot connection not ready");
     } catch {
+      if (abandoned()) return;
+      undo();
       showToast("Chat is still loading. Please try again.");
       return;
     }
-    sendMessage(label, { supportType });
+    if (abandoned()) return;
+    if (!sendMessage(label, { supportType, cwMessageId })) {
+      undo();
+      showToast("Could not send your message. Try again.");
+      return;
+    }
     input?.focus();
   }
 
@@ -285,9 +334,11 @@ export function appendUserMessage(activity) {
   wrap.appendChild(inner);
   body.appendChild(wrap);
   hydrateIcons(inner);
+  if (hasAttachments) hydrateLiveAttachments(inner);
 
   bindUserMessageActions(inner, text, attachments, includeEdit);
   scrollToBottom();
+  return wrap;
 }
 
 function appendCopilotMessage(text, messageId) {
@@ -343,7 +394,7 @@ function formatAgentTimestamp(timestamp) {
 }
 
 // Live-agent replies use the assigned agent identity; no feedback thumbs.
-function appendAgentMessage(text, agentName, timestamp) {
+function appendAgentMessage(text, agentName, timestamp, attachments = []) {
   hideEmptyState();
   const msg = document.createElement("article");
   msg.className = "cw-copilot-msg cw-agent-msg";
@@ -352,15 +403,20 @@ function appendAgentMessage(text, agentName, timestamp) {
     agentName ||
     "Support agent";
   const displayTime = formatAgentTimestamp(timestamp);
+  const hasText = Boolean(text && text.trim());
+  const attachmentsHtml = attachments.length
+    ? `<div class="cw-agent-attachments">${attachments.map((att) => renderChatAttachmentCard(att)).join("")}</div>`
+    : "";
   msg.innerHTML = `
       <div class="cw-agent-row">
         <div class="cw-agent-avatar" style="--cw-agent-avatar-color: ${getAgentAvatarColor(displayName)}" aria-label="${escapeHtml(displayName)}">${escapeHtml(getAgentInitials(displayName))}</div>
         <div class="cw-agent-content">
-          <div class="cw-copilot-card">
+          ${attachmentsHtml}
+          ${hasText ? `<div class="cw-copilot-card">
             <div class="cw-copilot-text cw-markdown">${escapeHtml(text || "").replace(/\n/g, "<br>")}</div>
-          </div>
+          </div>` : ""}
           <div class="cw-copilot-actions">
-            <button type="button" class="cw-msg-action" data-action="copy" aria-label="Copy message" title="Copy message">${fluentIconHtml("copy")}</button>
+            ${hasText ? `<button type="button" class="cw-msg-action" data-action="copy" aria-label="Copy message" title="Copy message">${fluentIconHtml("copy")}</button>` : ""}
             ${displayTime ? `<time class="cw-agent-timestamp" datetime="${escapeHtml(timestamp)}">${escapeHtml(displayTime)}</time>` : ""}
           </div>
         </div>
@@ -368,7 +424,9 @@ function appendAgentMessage(text, agentName, timestamp) {
     `;
   body.appendChild(msg);
   hydrateIcons(msg);
-  bindCopyButton(msg.querySelector('[data-action="copy"]'), text || "");
+  if (attachments.length) hydrateLiveAttachments(msg);
+  const copyBtn = msg.querySelector('[data-action="copy"]');
+  if (copyBtn) bindCopyButton(copyBtn, text || "");
   scrollToBottom();
 }
 
@@ -389,11 +447,14 @@ export function renderActivity(activity) {
   if (activity.from && activity.from.role === "user") {
     appendUserMessage(activity);
   } else if (activity.from && activity.from.role === "agent") {
-    if (hasText) {
+    // Agent text, agent images (live chat), or both.
+    const agentImages = (activity.attachments || []).filter((att) => att?.liveAttachmentId);
+    if (hasText || agentImages.length) {
       appendAgentMessage(
         activity.text,
         activity.from.name,
         activity.timestamp,
+        agentImages,
       );
     }
   } else if (hasText) {
@@ -441,7 +502,10 @@ export function hideLoading() {
   clearTimeout(responseTimeoutTimer);
   body.querySelector("#cw-loading")?.remove();
   state.isWaitingForResponse = false;
-  if (input) input.disabled = false;
-  if (attachBtn) attachBtn.disabled = false;
+  // A completed bot response must not unlock a conversation that the live-chat
+  // lifecycle has already closed. syncClosedConversationLock owns this class.
+  const conversationClosed = composer?.classList.contains("is-conversation-closed") || false;
+  if (input) input.disabled = conversationClosed;
+  if (attachBtn) attachBtn.disabled = conversationClosed;
   updateSendButton();
 }

@@ -26,20 +26,61 @@ async function brandingApiRequest(path, options = {}) {
     throw new Error("Remote branding is disabled in local development");
   }
   const token = getExistingCustomerSessionToken();
-  if (!token) {
-    brandingWaitingForSession = true;
-    const error = new Error("No customer session yet");
-    error.code = BRANDING_NO_SESSION;
-    throw error;
-  }
   const headers = new Headers(options.headers || {});
-  headers.set("Authorization", `Bearer ${token}`);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
   if (!headers.has("Accept")) headers.set("Accept", "application/json");
-  return fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     method: (options.method || "GET").toUpperCase(),
     headers,
   });
+  // No session yet: the settings are tried anonymously at load. If the API insists on
+  // a session, wait quietly and refresh as soon as one exists.
+  if (!token) {
+    brandingWaitingForSession = true;
+    if (response.status === 401 || response.status === 403) {
+      const error = new Error("No customer session yet");
+      error.code = BRANDING_NO_SESSION;
+      throw error;
+    }
+  }
+  return response;
+}
+
+// Last branding read from HR365CASettings, applied instantly on the next load so the
+// header shows the configured name even before the API answers.
+const BRANDING_CACHE_KEY = "cw-branding-v1";
+
+function readCachedBranding() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(BRANDING_CACHE_KEY) || "null");
+    return cached && typeof cached === "object" ? cached : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBranding(assistantName, logoUrl) {
+  try {
+    const cached = readCachedBranding() || {};
+    if (assistantName) cached.assistantName = assistantName;
+    // Blob object URLs die with the page and data: URLs can be large: keep only https.
+    if (logoUrl && /^https:/i.test(logoUrl)) cached.logoUrl = logoUrl;
+    else if (logoUrl) delete cached.logoUrl;
+    localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify(cached));
+  } catch {
+    // Storage blocked: branding still applies for this page.
+  }
+}
+
+export function applyCachedBranding() {
+  const cached = readCachedBranding();
+  if (cached?.assistantName || cached?.logoUrl) {
+    applyBranding(
+      { assistantName: cached.assistantName || null, logoUrl: cached.logoUrl || null },
+      { persist: false },
+    );
+  }
 }
 
 export function onCustomerSessionReady() {
@@ -78,10 +119,15 @@ function applyBrandLogo(source) {
   syncBrandLogos();
 }
 
-function applyBranding({ assistantName, logoUrl }) {
+function applyBranding({ assistantName, logoUrl }, { persist = true } = {}) {
+  if (persist && (assistantName || logoUrl)) writeCachedBranding(assistantName, logoUrl);
   if (assistantName) {
     state.assistantDisplayName = assistantName;
     if (sidebarBrandTitle) sidebarBrandTitle.textContent = assistantName;
+    // Host pages may embed their own widget markup without the id: match by class too.
+    document.querySelectorAll(".cw-sidebar-brand-title").forEach((el) => {
+      el.textContent = assistantName;
+    });
     updateHeaderForCurrentView();
     updateEmptyStateGreeting();
     body

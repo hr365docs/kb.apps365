@@ -113,6 +113,18 @@ export function renderChatAttachmentCard(att) {
   const url = att.contentUrl || att.thumbnailUrl || "";
   const ext = getFileExtension(name);
 
+  // Live-chat image stored by the API: rendered as a placeholder that
+  // hydrateLiveAttachments() fills in (a local blob URL is used when known).
+  if (att.liveAttachmentId && isImageAttachment(att)) {
+    const localUrl = url.startsWith("blob:") ? url : "";
+    return `
+        <a class="cw-user-attach-card cw-live-attach${localUrl ? "" : " is-loading"}" ${localUrl ? `href="${escapeHtml(localUrl)}"` : ""} target="_blank" rel="noopener" title="${escapeHtml(name)}">
+          <img ${localUrl ? `src="${escapeHtml(localUrl)}"` : ""} data-live-attachment-id="${escapeHtml(att.liveAttachmentId)}" alt="${escapeHtml(name)}" />
+          <span class="cw-live-attach-fallback">${escapeHtml(name)}</span>
+        </a>
+      `;
+  }
+
   if (isImageAttachment(att) && url) {
     return `
         <div class="cw-user-attach-card">

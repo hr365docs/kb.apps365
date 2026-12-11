@@ -1,15 +1,16 @@
 // Live-agent chat: SignalR connection, escalation, agent messages, fallback form.
 import { ENABLE_FALLBACK_FORM, LIVE_CONNECTED_STATUS_MS, LIVE_OUTCOME_NOTICE, LIVE_OUTCOME_NOTICE_DELAY_MS, LIVE_TYPING_IDLE_MS, RINGTONE_URL, SIGNALR_CDN_INTEGRITY, SIGNALR_CDN_URL, canUseRemotePersistence } from "./config.js";
 import { state } from "./state.js";
-import { body, endLiveBtn, input, searchInput } from "./dom.js";
+import { attachBtn, body, composer, endLiveBtn, input, searchInput } from "./dom.js";
 import { applyUserEmailIdentity, extractEmailFromText, normalizeEmail, userName } from "./identity.js";
 import { normalizeLiveAgent, queueConversationSave } from "./conversation-store.js";
 import { decodeJwtExpiry, ensureCustomerSession, liveApiFetch } from "./customer-session.js";
 import { scrollToBottom, showToast } from "./ui-utils.js";
 import { appendUserMessage, hideEmptyState, hideLoading, renderActivity } from "./messages.js";
 import { renderHistoryList } from "./shell.js";
-import { createCurrentConversation, ensureWebChatInitialized, loadConversation, waitForDirectLineConversationId } from "./directline.js";
-import { updateSendButton } from "./composer.js";
+import { createCurrentConversation, ensureWebChatInitialized, loadConversation, startNewConversation, waitForDirectLineConversationId } from "./directline.js";
+import { clearPendingFiles, updateSendButton } from "./composer.js";
+import { isLiveImageFile, rememberLiveAttachmentUrl, toWidgetAttachments, uploadLiveImage } from "./live-attachments.js";
 import { showRatingCard } from "./rating.js";
 import { getActiveLiveAgentEmailGate, hasAcceptedNewCustomerEmailForLiveAgent, isEmailVerifiedForLiveAgent } from "./live-email-gate.js";
 import { checkpointConversation, hasActiveLiveChat, isViewingLiveChat } from "./session-continuity.js";
@@ -158,6 +159,51 @@ export function syncLiveChatUi() {
   }
   if (!isViewingLiveChat()) state.liveStatusEl?.remove();
   else if (state.liveSession) renderLiveStatus(state.liveSession);
+  syncClosedConversationLock();
+}
+
+// A conversation whose live chat has ended is finished: no more messages to the bot or an
+// agent in it. The customer starts a new conversation instead. The bot refuses such
+// messages too, so this lock is the friendly front of a server-side rule.
+const CLOSED_CONVERSATION_PLACEHOLDER = "This conversation has ended. Start a new conversation to continue.";
+let openInputPlaceholder = null;
+
+export function isConversationClosed(conv = state.currentConversation) {
+  return conv?.liveAgent?.status === "closed" && !hasActiveLiveChat();
+}
+
+function syncClosedConversationLock() {
+  if (!input) return;
+  const closed = isConversationClosed();
+  if (closed) {
+    if (input.placeholder !== CLOSED_CONVERSATION_PLACEHOLDER) openInputPlaceholder = input.placeholder;
+    input.value = "";
+    input.placeholder = CLOSED_CONVERSATION_PLACEHOLDER;
+  } else if (input.placeholder === CLOSED_CONVERSATION_PLACEHOLDER) {
+    input.placeholder = openInputPlaceholder || "Ask anything";
+  }
+  input.disabled = closed;
+  if (attachBtn) attachBtn.disabled = closed;
+  composer?.classList.toggle("is-conversation-closed", closed);
+
+  let bar = document.getElementById("cw-closed-conversation");
+  if (closed && !bar && composer) {
+    bar = document.createElement("div");
+    bar.id = "cw-closed-conversation";
+    bar.className = "cw-closed-conversation";
+    bar.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.textContent = "This live chat has ended, so this conversation is closed.";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Start a new conversation";
+    button.addEventListener("click", () => startNewConversation());
+    bar.append(text, button);
+    composer.insertAdjacentElement("beforebegin", bar);
+  } else if (!closed && bar) {
+    bar.remove();
+  }
+  updateSendButton();
 }
 
 // Plain in-thread status indicator (replaces the old tawk.to iframe card).
@@ -255,7 +301,9 @@ function isLiveSessionCurrent(session) {
 function recordAgentMessage(session, message) {
   if (!isLiveSessionCurrent(session) || !message) return;
   const text = String(message.text ?? message.content ?? "");
-  if (!text.trim()) return;
+  // Image messages from the agent have no text, only attachments.
+  const liveAttachments = toWidgetAttachments(message.attachments);
+  if (!text.trim() && !liveAttachments.length) return;
 
   const createdAt = message.createdAt || message.timestamp || "";
   // Transcripts the widget saved already carry the "agent-" prefixed id.
@@ -281,7 +329,7 @@ function recordAgentMessage(session, message) {
     id: key,
     type: "message",
     text,
-    attachments: [],
+    attachments: liveAttachments,
     from: {
       id: agentEmail || "agent",
       name:
@@ -869,14 +917,22 @@ export async function handleLiveAgentSend() {
   const session = state.liveSession;
   if (!session || !input || !isViewingLiveChat()) return;
 
-  if (state.pendingFiles.length) {
+  // Images (screenshots) can be shared with the agent; other file types cannot.
+  const files = state.pendingFiles.map((item) => item.file);
+  if (files.some((file) => !isLiveImageFile(file))) {
     showToast(
-      "Files can't be sent to a live agent. Please remove the attachment and describe it instead.",
+      "Only images (PNG, JPEG, GIF or WebP) can be sent to a live agent. Please remove the other files.",
     );
     return;
   }
   const text = input.value.trim();
-  if (!text) return;
+  if (!text && !files.length) return;
+  if (files.length) clearPendingFiles();
+  if (!text) {
+    await sendLiveImages(session, files);
+    input.focus();
+    return;
+  }
 
   const capturedEmail = extractEmailFromText(text);
   if (capturedEmail) {
@@ -923,7 +979,65 @@ export async function handleLiveAgentSend() {
       "Your message couldn't be delivered to the agent. Please try again.",
     );
   }
+  if (files.length) await sendLiveImages(session, files);
   input.focus();
+}
+
+// Each image is its own message: shown at once from a local copy, then uploaded.
+// A failed upload removes the message again and tells the customer.
+async function sendLiveImages(session, files) {
+  const conv = session.conversation;
+  for (const file of files) {
+    if (!isLiveSessionCurrent(session)) return;
+    const clientMessageId = `cm-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    const localUrl = URL.createObjectURL(file);
+    const attachment = {
+      name: file.name || "Image",
+      contentType: file.type,
+      contentUrl: localUrl,
+      liveAttachmentId: `pending-${clientMessageId}`,
+    };
+    const activity = {
+      id: clientMessageId,
+      type: "message",
+      text: "",
+      attachments: [attachment],
+      from: { id: state.userId, name: userName, role: "user" },
+      timestamp: new Date().toISOString(),
+    };
+    conv.messages.push(activity);
+    conv.timestamp = Date.now();
+    conv.email = state.currentUserEmail || conv.email || "";
+    state.renderedMessageIds.add(activity.id);
+    const element = appendUserMessage(activity);
+
+    try {
+      const { attachment: saved } = await uploadLiveImage(
+        session.conversationId,
+        session.token,
+        file,
+        clientMessageId,
+      );
+      attachment.liveAttachmentId = saved.id;
+      attachment.name = saved.name || attachment.name;
+      // Saved transcripts keep only the id; this page keeps showing the local copy.
+      delete attachment.contentUrl;
+      rememberLiveAttachmentUrl(saved.id, localUrl);
+      element?.querySelector("img[data-live-attachment-id]")?.setAttribute("data-live-attachment-id", saved.id);
+      queueConversationSave(conv, true);
+      renderHistoryList(searchInput?.value || "");
+    } catch (error) {
+      console.error("Live agent image failed", error);
+      const index = conv.messages.indexOf(activity);
+      if (index >= 0) conv.messages.splice(index, 1);
+      state.renderedMessageIds.delete(activity.id);
+      element?.remove();
+      URL.revokeObjectURL(localUrl);
+      showToast(
+        `"${attachment.name}" couldn't be sent to the agent. ${error?.message || "Please try again."}`,
+      );
+    }
+  }
 }
 
 function closeLiveAgent() {
