@@ -334,7 +334,15 @@ export function appendUserMessage(activity) {
   wrap.appendChild(inner);
   body.appendChild(wrap);
   hydrateIcons(inner);
-  if (hasAttachments) hydrateLiveAttachments(inner);
+  if (hasAttachments) {
+    hydrateLiveAttachments(inner);
+    // An image that was never stored (older chats) shows its file name, not a broken image.
+    inner.querySelectorAll(".cw-user-attach-card:not(.cw-live-attach) img").forEach((img) => {
+      img.addEventListener("error", () => {
+        img.closest(".cw-user-attach-card").outerHTML = renderChatAttachmentCard({ name: img.alt });
+      }, { once: true });
+    });
+  }
 
   bindUserMessageActions(inner, text, attachments, includeEdit);
   scrollToBottom();
@@ -393,14 +401,14 @@ function formatAgentTimestamp(timestamp) {
   }).format(date);
 }
 
-// Live-agent replies use the assigned agent identity; no feedback thumbs.
+// Live-agent replies keep the name of the agent who wrote them; no feedback thumbs.
 function appendAgentMessage(text, agentName, timestamp, attachments = []) {
   hideEmptyState();
   const msg = document.createElement("article");
   msg.className = "cw-copilot-msg cw-agent-msg";
   const displayName =
+    (agentName !== "Support agent" && agentName) ||
     state.currentConversation?.liveAgent?.assignedAgentName ||
-    agentName ||
     "Support agent";
   const displayTime = formatAgentTimestamp(timestamp);
   const hasText = Boolean(text && text.trim());
@@ -413,7 +421,7 @@ function appendAgentMessage(text, agentName, timestamp, attachments = []) {
         <div class="cw-agent-content">
           ${attachmentsHtml}
           ${hasText ? `<div class="cw-copilot-card">
-            <div class="cw-copilot-text cw-markdown">${escapeHtml(text || "").replace(/\n/g, "<br>")}</div>
+            <div class="cw-copilot-text cw-markdown">${renderMarkdown(text || "", { escapeRawHtml: true })}</div>
           </div>` : ""}
           <div class="cw-copilot-actions">
             ${hasText ? `<button type="button" class="cw-msg-action" data-action="copy" aria-label="Copy message" title="Copy message">${fluentIconHtml("copy")}</button>` : ""}

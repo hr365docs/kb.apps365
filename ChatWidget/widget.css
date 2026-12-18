@@ -810,6 +810,18 @@ a.cw-live-attach {
     from { background-position: 200% 0; }
     to { background-position: -200% 0; }
 }
+/* Document sent to the bot: click downloads it. */
+button.cw-bot-file {
+    font: inherit;
+    cursor: pointer;
+}
+button.cw-bot-file:hover {
+    border-color: var(--cw-blue-btn);
+}
+button.cw-bot-file:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
 .cw-agent-attachments {
     display: flex;
     flex-wrap: wrap;

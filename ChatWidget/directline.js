@@ -16,6 +16,7 @@ import { clearLiveOutcomeNotice, restoreLiveAgentSession, startLiveAgentEscalati
 import { bootstrapSharedConversation, checkpointConversation, clearConversationCheckpoint, getDirectLineTransport, hasActiveLiveChat, reconnectDirectLine, restoreConversationCheckpoint, saveDirectLineTransport } from "./session-continuity.js";
 import { acquireBotStream, releaseBotStreams } from "./cross-tab.js";
 import { getActivityMetadata, getClientMetadata, trackConversationMetadata } from "./client-metadata.js";
+import { queueBotAttachments } from "./bot-attachments.js";
 import { closeOtpDialog, handleOtpEvent, restoreOtpDialog } from "./otp-dialog.js";
 
 let chatStarted = false;
@@ -99,14 +100,19 @@ function createStore() {
         : [];
       if (!hasText && attachments.length === 0) return next(action);
 
-      handleNewMessage({
+      const message = {
         id: activity.channelData?.cwMessageId || activity.channelData?.clientActivityID || activity.id || crypto.randomUUID(),
         type: "message",
         text: activity.text || "",
-        attachments,
+        // Copies: the stored message is edited later, while WebChat still sends the originals.
+        attachments: attachments.map((att) => ({ ...att })),
         from: { id: state.userId, name: userName, role: "user" },
         timestamp: new Date().toISOString(),
-      });
+      };
+      handleNewMessage(message);
+      if (message.attachments.length && state.botConversation?.messages.includes(message)) {
+        queueBotAttachments(state.botConversation, message);
+      }
     }
 
     if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY") {

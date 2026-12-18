@@ -9,6 +9,7 @@ import { renderHistoryList } from "./shell.js";
 import { ensureWebChatInitialized, waitForDirectLineConversationId } from "./directline.js";
 import { decryptStorageValue, encryptStorageValue } from "./storage-api.js";
 import { checkpointConversation } from "./session-continuity.js";
+import { uploadPendingBotAttachments } from "./bot-attachments.js";
 
 let conversationLoadStarted = false;
 let conversationLoadVersion = 0;
@@ -58,6 +59,11 @@ function savedLiveAttachmentId(att) {
   return LIVE_ATTACHMENT_UUID.test(serverId) && !att?.contentUrl ? serverId : "";
 }
 
+// blob: URLs only work in the page that created them, so they are never stored.
+function storableUrl(url) {
+  return String(url || "").startsWith("blob:") ? "" : url || "";
+}
+
 function cloneConversationForStorage(
   conv,
   { includeContentUrl = false } = {},
@@ -76,8 +82,8 @@ function cloneConversationForStorage(
             ...(savedLiveAttachmentId(att) ? { liveAttachmentId: savedLiveAttachmentId(att) } : {}),
             ...(includeContentUrl
               ? {
-                  contentUrl: att.contentUrl || "",
-                  thumbnailUrl: att.thumbnailUrl || "",
+                  contentUrl: storableUrl(att.contentUrl),
+                  thumbnailUrl: storableUrl(att.thumbnailUrl),
                 }
               : {}),
           }))
@@ -243,6 +249,9 @@ export function normalizeLiveAgent(value) {
     ...(value?.assignedAgentName
       ? { assignedAgentName: value.assignedAgentName }
       : {}),
+    // How often an agent has left this chat (set by the API). Saves and other tabs
+    // with a lower number still describe the previous agent.
+    ...(Number(value?.handovers) > 0 ? { handovers: Number(value.handovers) } : {}),
   };
 }
 
@@ -283,8 +292,8 @@ function serializeConversation(conv, { includeContentUrl = false } = {}) {
               ...(savedLiveAttachmentId(att) ? { liveAttachmentId: savedLiveAttachmentId(att) } : {}),
               ...(includeContentUrl
                 ? {
-                    contentUrl: att.contentUrl || "",
-                    thumbnailUrl: att.thumbnailUrl || "",
+                    contentUrl: storableUrl(att.contentUrl),
+                    thumbnailUrl: storableUrl(att.thumbnailUrl),
                   }
                 : {}),
             }))
@@ -542,6 +551,8 @@ async function persistRemoteConversation(conv) {
   if (savedId) {
     conv.requiresExistingItem = true;
     void checkpointConversation();
+    // The item exists now, so files sent with its messages can be attached to it.
+    void uploadPendingBotAttachments(conv, token, saveConversationNow);
   }
   return conv;
 }

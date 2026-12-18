@@ -8,7 +8,7 @@ import { decodeJwtExpiry, ensureCustomerSession, liveApiFetch } from "./customer
 import { scrollToBottom, showToast } from "./ui-utils.js";
 import { appendUserMessage, hideEmptyState, hideLoading, renderActivity } from "./messages.js";
 import { renderHistoryList } from "./shell.js";
-import { createCurrentConversation, ensureWebChatInitialized, loadConversation, startNewConversation, waitForDirectLineConversationId } from "./directline.js";
+import { createCurrentConversation, ensureWebChatInitialized, loadConversation, prepareBotConversation, startNewConversation, waitForDirectLineConversationId } from "./directline.js";
 import { clearPendingFiles, updateSendButton } from "./composer.js";
 import { isLiveImageFile, rememberLiveAttachmentUrl, toWidgetAttachments, uploadLiveImage } from "./live-attachments.js";
 import { showRatingCard } from "./rating.js";
@@ -90,7 +90,7 @@ function ensureSignalRLoaded() {
 
 function setLiveAgentStatus(conv, status, extra = {}) {
   if (!conv) return;
-  const base = status === "pending" ? {} : conv.liveAgent || {};
+  const base = status === "pending" ? { handovers: conv.liveAgent?.handovers } : conv.liveAgent || {};
   conv.liveAgent = normalizeLiveAgent({ ...base, ...extra, status });
   queueConversationSave(conv, true);
 }
@@ -333,8 +333,8 @@ function recordAgentMessage(session, message) {
     from: {
       id: agentEmail || "agent",
       name:
-        conv.liveAgent?.assignedAgentName ||
         message.senderName ||
+        conv.liveAgent?.assignedAgentName ||
         "Support agent",
       role: "agent",
       ...(agentEmail ? { email: agentEmail } : {}),
@@ -379,6 +379,45 @@ function markAgentAssigned(session, { agentName, agentEmail, announce }) {
   }
 }
 
+// The agent left without ending the chat. It either waits for the next agent, or, with
+// nobody available, goes back to the assistant like an unanswered live-agent request.
+function handleAgentLeft(session, { agentName, queued, handovers }) {
+  const count = Number(handovers) || 0;
+  if (!isLiveSessionCurrent(session) || count <= session.handovers) return;
+  session.handovers = count;
+  const conv = session.conversation;
+  const name = agentName || "The support agent";
+  setAgentTyping(session, null);
+
+  if (queued) {
+    setLiveAgentStatus(conv, "pending", { handovers: count });
+    if (state.currentConversation === conv) {
+      appendLiveNotice(`${name} left the chat. Connecting you to another agent…`);
+    }
+    setLiveStatus(session, "Waiting for an agent to join…");
+    syncLiveChatUi();
+    return;
+  }
+
+  // Cleared first: ending the session must not mark this conversation as closed.
+  session.escalated = false;
+  conv.liveAgent = null;
+  setLiveAgentStatus(conv, "none", { handovers: count });
+  if (state.currentConversation === conv) {
+    appendLiveNotice(`${name} left the chat and no other agent is available right now.`);
+  }
+  endLiveAgentSession();
+  // After a page refresh during live chat the bot isn't connected yet.
+  const botReady = state.currentConversation === conv ? prepareBotConversation() : Promise.resolve();
+  botReady
+    .then(() => sendLiveOutcome("no_agent_available"))
+    .catch((error) => console.warn("Unable to tell the assistant that live chat stopped", error));
+  if (ENABLE_FALLBACK_FORM && state.currentConversation === conv) {
+    showFallbackForm(conv, session.token, getLastSubstantiveUserMessageText(conv));
+  }
+  syncLiveChatUi();
+}
+
 // Catch-up read from the server: picks up an agent who joined before our SignalR
 // connection was up, the agent's email (AgentJoined only carries the name), and any
 // agent messages missed while reconnecting. Best-effort only.
@@ -405,6 +444,20 @@ async function syncLiveConversation(session) {
     (data?.messages || [])
       .filter((m) => m.role === "agent")
       .forEach((m) => recordAgentMessage(session, m));
+
+    // An agent may have left or joined while this page wasn't connected. An answer
+    // older than the last handover we know about is ignored.
+    const live = record?.liveAgent;
+    const handovers = Number(live?.handovers) || 0;
+    if (!live || handovers < session.handovers) return;
+    handleAgentLeft(session, {
+      agentName: live.previousAgentName,
+      queued: live.status === "pending" || live.status === "assigned",
+      handovers,
+    });
+    if (live.status === "assigned") {
+      markAgentAssigned(session, { agentName: live.assignedAgentName, announce: true });
+    }
   } catch (error) {
     console.warn("Unable to sync live conversation", error);
   }
@@ -448,6 +501,7 @@ async function connectLiveAgent(session) {
     });
     void syncLiveConversation(session);
   });
+  connection.on("AgentLeft", (payload) => handleAgentLeft(session, payload || {}));
   connection.on("ReceiveMessage", async (message) => {
     // The server echoes the customer's own messages to the group; those are already
     // rendered locally.
@@ -724,6 +778,7 @@ export async function startLiveAgentEscalation({ needsVerification } = {}) {
   const session = {
     conversation: conv,
     conversationId: "",
+    handovers: Number(conv.liveAgent?.handovers) || 0,
     token: null,
     connection: null,
     escalated: false,
@@ -869,6 +924,7 @@ export async function restoreLiveAgentSession(conv) {
   const session = {
     conversation: conv,
     conversationId,
+    handovers: Number(conv.liveAgent?.handovers) || 0,
     token,
     connection: null,
     escalated: true, // Already escalated on server

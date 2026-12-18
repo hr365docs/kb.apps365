@@ -4,7 +4,9 @@
 // conversation's customer session token and shown from blob URLs.
 import { API_BASE_URL } from "./config.js";
 import { state } from "./state.js";
-import { readStoredCustomerSession } from "./customer-session.js";
+import { ensureCustomerSession, readStoredCustomerSession } from "./customer-session.js";
+import { fetchBotAttachment, isBotAttachmentId } from "./bot-attachments.js";
+import { showToast } from "./ui-utils.js";
 
 export const LIVE_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
@@ -66,7 +68,7 @@ export async function uploadLiveImage(conversationId, token, file, clientMessage
 }
 
 // A token that can read this conversation's images, without creating anything.
-function tokenFor(conversationId) {
+export function tokenFor(conversationId) {
   if (!conversationId) return "";
   if (state.liveSession?.conversationId === conversationId && state.liveSession.token) {
     return state.liveSession.token;
@@ -80,12 +82,23 @@ function tokenFor(conversationId) {
 function loadBlobUrl(conversationId, liveAttachmentId) {
   if (blobUrls.has(liveAttachmentId)) return Promise.resolve(blobUrls.get(liveAttachmentId));
   if (inFlight.has(liveAttachmentId)) return inFlight.get(liveAttachmentId);
-  const token = tokenFor(conversationId);
-  if (!token) return Promise.reject(new Error("No session to load this image"));
-  const promise = fetch(
-    `${API_BASE_URL}/api/escalation/escalate/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(liveAttachmentId)}`,
-    { headers: { Authorization: `Bearer ${token}` } },
-  )
+  if (isBotAttachmentId(liveAttachmentId)) {
+    const download = fetchBotAttachment(conversationId, liveAttachmentId)
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        blobUrls.set(liveAttachmentId, url);
+        return url;
+      })
+      .finally(() => inFlight.delete(liveAttachmentId));
+    inFlight.set(liveAttachmentId, download);
+    return download;
+  }
+  // A chat reopened from Recent Chats has no session in this tab yet: restore the saved one.
+  const promise = Promise.resolve(tokenFor(conversationId) || ensureCustomerSession(conversationId, { allowCreate: false }))
+    .then((token) => fetch(
+      `${API_BASE_URL}/api/escalation/escalate/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(liveAttachmentId)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    ))
     .then(async (response) => {
       if (!response.ok) throw new Error(`Image request failed (${response.status})`);
       const blob = await response.blob();
@@ -102,6 +115,23 @@ function loadBlobUrl(conversationId, liveAttachmentId) {
 // Fills every live-image placeholder under root. Failures leave a file-name card.
 export function hydrateLiveAttachments(root, conversationId = state.currentConversation?.conversationId) {
   if (!root) return;
+  // Documents sent to the bot are downloaded only when clicked.
+  root.querySelectorAll("button[data-bot-file-id]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const link = document.createElement("a");
+        link.href = await loadBlobUrl(conversationId, button.dataset.botFileId);
+        link.download = button.dataset.botFileName;
+        link.click();
+      } catch (error) {
+        console.error("Unable to download attachment", error);
+        showToast("Could not download this file. Please try again.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
   root.querySelectorAll("img[data-live-attachment-id]").forEach((img) => {
     // Already showing (the sender's local copy) or already requested.
     if (img.dataset.liveHydrated || img.getAttribute("src")) return;

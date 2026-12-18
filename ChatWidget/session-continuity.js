@@ -3,6 +3,7 @@ import { state } from "./state.js";
 import { encryptStorageValue, decryptStorageValue } from "./storage-api.js";
 import { LIVE_SESSION_STORAGE_PREFIX } from "./config.js";
 import { getInitialSharedCheckpoint, initializeCrossTab, publishSharedCheckpoint, publishSharedView } from "./cross-tab.js";
+import { mergeBotAttachmentIds } from "./bot-attachments.js";
 import { confirmCustomerSession, ensureCustomerSession, liveApiFetch, recoverRejectedCustomerSession } from "./customer-session.js";
 
 const CHECKPOINT_KEY = "cw-active-chat-v1";
@@ -97,6 +98,9 @@ async function receiveSharedCheckpoint(record) {
     for (const target of targets.filter((conv) => conv.conversationId === remote.conversationId)) {
       const ids = new Set(target.messages.map((message) => message.id).filter(Boolean));
       for (const message of remote.messages || []) {
+        if (message.id && ids.has(message.id) && message.attachments?.length) {
+          mergeBotAttachmentIds(target.messages.find((m) => m.id === message.id), message);
+        }
         if (!message.id || ids.has(message.id)) continue;
         ids.add(message.id);
         target.messages.push(message);
@@ -110,7 +114,12 @@ async function receiveSharedCheckpoint(record) {
       for (const key of ["userBrowser", "userOS", "userLocation"]) {
         if (!target[key] && remote[key]) target[key] = remote[key];
       }
-      if ((rank[remote.liveAgent?.status] || 0) >= (rank[target.liveAgent?.status] || 0)) target.liveAgent = remote.liveAgent || target.liveAgent;
+      const remoteRank = rank[remote.liveAgent?.status] || 0;
+      const targetRank = rank[target.liveAgent?.status] || 0;
+      // After an agent left, the newer handover wins over a higher status; closed is final.
+      const newer = remoteRank === 3 || targetRank === 3 ? 0 :
+        (remote.liveAgent?.handovers || 0) - (target.liveAgent?.handovers || 0);
+      if (newer > 0 || (newer === 0 && remoteRank >= targetRank)) target.liveAgent = remote.liveAgent || target.liveAgent;
     }
   }
   window.dispatchEvent(new CustomEvent("cw:shared-update", { detail: { messages: currentNewMessages } }));

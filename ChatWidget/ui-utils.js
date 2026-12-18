@@ -30,17 +30,29 @@ export function escapeHtml(str) {
   return div.innerHTML;
 }
 
-export function renderMarkdown(text) {
+export function renderMarkdown(text, { escapeRawHtml = false } = {}) {
   if (!text) return "";
   if (window.marked) {
     const renderer = new marked.Renderer();
+    if (escapeRawHtml) {
+      renderer.html = function (tokenOrHtml, legacyBlock) {
+        const token =
+          tokenOrHtml && typeof tokenOrHtml === "object" ? tokenOrHtml : null;
+        const raw = token ? token.text ?? token.raw ?? "" : tokenOrHtml ?? "";
+        const block = token ? token.block : legacyBlock;
+        const escaped = escapeHtml(String(raw));
+        return block ? `<p>${escaped.replace(/\n/g, "<br>")}</p>` : escaped;
+      };
+    }
     renderer.link = function (tokenOrHref, legacyTitle, legacyText) {
       const token =
         tokenOrHref && typeof tokenOrHref === "object" ? tokenOrHref : null;
       const href = token ? token.href : tokenOrHref;
       const title = token ? token.title : legacyTitle;
       const linkText = token
-        ? token.text ?? this.parser.parseInline(token.tokens || [])
+        ? escapeRawHtml && token.tokens
+          ? this.parser.parseInline(token.tokens)
+          : token.text ?? this.parser.parseInline(token.tokens || [])
         : legacyText;
       let safeHref = "#";
       try {
@@ -130,6 +142,16 @@ export function renderChatAttachmentCard(att) {
         <div class="cw-user-attach-card">
           <img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" loading="lazy" />
         </div>
+      `;
+  }
+
+  // Document sent to the bot and stored by the API; hydrateLiveAttachments() binds the click.
+  if (String(att.liveAttachmentId || "").startsWith("bot-")) {
+    return `
+        <button type="button" class="cw-user-attach-card cw-user-attach-card--file cw-bot-file" data-bot-file-id="${escapeHtml(att.liveAttachmentId)}" data-bot-file-name="${escapeHtml(name)}" title="Download ${escapeHtml(name)}">
+          <span class="cw-user-attach-ext">${escapeHtml(ext)}</span>
+          <span class="cw-user-attach-filename">${escapeHtml(name)}</span>
+        </button>
       `;
   }
 
