@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang=en-us>
+
+<head>
+    <style>
+        h1,
+        h2,
+        h3,
+        h4,
+        h5,
+        h6 {
+            color: #5637da !important;
+        }
+    </style>
+    <meta charset="utf-8">
+    <title>Timesheet 365 | Admin Guide | Settings | Timesheet Configuration </title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="generator" content="Hugo 0.92.2">
+
+    <!-- Meta Description -->
+    <meta name="description"
+        content="Timesheet 365 Admin Guide - Email Template section describing how to customize and configure email templates for notifications and reports.">
+
+    <!-- Open Graph Meta Tags -->
+    <meta property="og:title" content="Timesheet 365 | Admin Guide | Email Template">
+    <meta property="og:description"
+        content="Timesheet 365 Admin Guide - Email Template section describing how to customize and configure email templates for notifications and reports.">
+
+
+
+
+
+    <meta property="og:url" content="https://hr365docs.github.io/docs/online-timesheet-software/">
+
+    <!-- Twitter Card Meta Tags -->
+    <meta name="twitter:title" content="Timesheet 365 | Admin Guide | Email Template">
+    <meta name="twitter:description"
+        content="Timesheet 365 Admin Guide - Email Template section describing how to customize and configure email templates for notifications and reports.">
+
+
+
+    <link rel="stylesheet" href="https://hr365docs.github.io/docs/plugins/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="https://hr365docs.github.io/docs/plugins/themify-icons/themify-icons.css">
+    <link rel="icon" href="#" type="image/x-icon">
+    <link href="https://fonts.googleapis.com/css?family=Lato:300,400,700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.9.359/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.js"></script>
+
+    <style>
+        :root {
+           
+            --body-color: #f9f9f9;
+            --text-color: #636363;
+            --text-color-dark: #242738;
+            --white-color: #ffffff;
+            --light-color: #f8f9fa;
+            --font-family: Lato
+        }
+    </style>
+
+    <link href="https://hr365docs.github.io/docs/css/style.min.css" rel="stylesheet" media="screen">
+    <script src="https://hr365docs.github.io/docs/plugins/jquery/jquery-1.12.4.js"></script>
+    <script src="https://hr365docs.github.io/docs/plugins/jquery/jquery-ui.js"></script>
+    <script src="https://hr365docs.github.io/docs/plugins/bootstrap/bootstrap.min.js"></script>
+    <script src="https://hr365docs.github.io/docs/plugins/match-height/jquery.matchHeight-min.js"></script>
+
+    <!-- Google Tag Manager -->
+    <script>
+        (function (w, d, s, l, i) {
+            w[l] = w[l] || []; w[l].push({
+                'gtm.start': new Date().getTime(), event: 'gtm.js'
+            });
+            var f = d.getElementsByTagName(s)[0],
+                j = d.createElement(s), dl = l != 'dataLayer' ? '&l=' + l : '';
+            j.async = true;
+            j.src = 'https://www.googletagmanager.com/gtm.js?id=' + i + dl;
+            f.parentNode.insertBefore(j, f);
+        })(window, document, 'script', 'dataLayer', 'GTM-TX9SKDMB');
+    </script>
+    <!-- End Google Tag Manager -->
+</head>
+
+
+<body>
+    <!-- Google Tag Manager (noscript) -->
+    <noscript>
+        <iframe src="https://www.googletagmanager.com/ns.html?id=GTM-TX9SKDMB" height="0" width="0"
+            style="display:none;visibility:hidden">
+        </iframe>
+    </noscript>
+    <!-- End Google Tag Manager (noscript) -->
+    <header class="shadow-bottom sticky-top bg-white">
+        <nav class="navbar navbar-expand-lg navbar-light">
+            <div class="container px-2 px-md-0">
+                <a class="navbar-brand px-2" href="https://kb.apps365.com/">
+                    <img class=img-fluid src="../../../../../images/logo_.png" alt=HR365>
+                </a>
+                <button class="navbar-toggler border-0" type=button data-toggle=collapse data-target=#navigation
+                    aria-controls=navigation aria-expanded=false aria-label="Toggle navigation">
+                    <span class=navbar-toggler-icon></span>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="white" class="bi bi-x"
+                        viewBox="0 0 16 16">
+                        <path
+                            d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
+                    </svg>
+                </button>
+                <div class="collapse navbar-collapse text-center common-header" id=navigation>
+
+                </div>
+            </div>
+        </nav>
+    </header>
+    <section class="single section-sm pb-0">
+        <div class="container container-padding" style="padding-bottom: 1vw;">
+            <div class=row>
+                <div class=col-lg-3>
+                    <div class=sidebar>
+                        <h5 class="mbHeading" style="color:SlateBlue"> <a
+                                href="../../../../../online-timesheet-software/">Timesheet 365</a>
+                        </h5>
+                        <a class=back-btn href="../../../admin/" aria-label=back></a>
+                        <ul class=list-styled>
+                            <li data-nav-id=https://github.com/hr365docs/My-project.git/installation/
+                                title="Admin Guide" class="sidelist
+    active">
+                                <a href="../../../admin/">
+                                    Admin Guide
+                                </a>
+                                <ul id="hdm-admin-aside" class="sidenavbarscrollstyle" class="sidenavbarscrollstyle">
+
+                                </ul>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+
+
+
+                <div class=col-lg-9>
+                    <div class="p-lg-4 p-4 remove-padding bg-white ">
+                        <!-- <h2 class=mb-5 id=title>General Settings</h2> -->
+                        <div class="bg-light p-4 remove-padding">
+                            <ul class=page-list>
+                                <h2 id="_dashboards"><a id=project-configuration class="header-icon-link highlight "
+                                        href=#>Project Configuration<i class="fas fa-link "
+                                            style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                <br>
+                                <p>This guide explains all configuration options available under Project Configuration
+                                    settings, detailing how administrators can manage project identification, tracking
+                                    permissions, and approval automation.</p>
+
+                                <hr>
+
+                                <h5>Accessing Project Configuration</h5>
+                                <p>To configure project settings, navigate to <strong>Timesheet Customization</strong>
+                                    within the administration menu and click <strong>Configure</strong> adjacent to
+                                    <em>Project Configuration</em>. This action launches the Project Configuration panel
+                                    where all settings can be customized.
+                                </p>
+
+                                <img src="project-config1.png" onclick="openModal('project-config1.png')"
+                                    alt="Open Project Configuration Panel" width="100%" height="auto"><br><br>
+
+                                <hr>
+
+                                <h5>Project Identification &amp; Setup Settings</h5>
+
+                                <h6>1. Enable Project ID</h6>
+                                <p>The <strong>Enable Project ID</strong> toggle controls the visibility of a unique
+                                    identifier for each project across the system. These IDs assist in linking projects
+                                    seamlessly across modules and analytical reports. Toggling this off hides Project
+                                    IDs if they are not required by your organization.</p>
+
+                                <img src="project-config2.png" onclick="openModal('project-config2.png')"
+                                    alt="Enable Project ID Toggle" width="100%" height="auto"><br><br>
+
+                                <h6>2. Project ID Auto Generate</h6>
+                                <p>Selecting <strong>Configure</strong> next to <em>Project ID Auto Generate</em> opens
+                                    the automated identification setup. This allows administrators to establish
+                                    standardized prefixes and sequential numbers for every new project. Automating this
+                                    step guarantees uniform project coding without requiring manual user input.</p>
+
+                                <img src="project-config3.png" onclick="openModal('project-config3.png')"
+                                    alt="Project ID Auto Generate Button" width="100%" height="auto"><br><br>
+
+                                <h6>3. Auto Generation Rules</h6>
+                                <p>In the Project ID configuration modal, enable auto generation and define the target
+                                    prefix and starting number sequence. Save the changes to enforce this pattern
+                                    globally across all future project records created in the system.</p>
+
+                                <img src="project-config4.png" onclick="openModal('project-config4.png')"
+                                    alt="Project ID Auto Generation Modal Setup" width="100%" height="auto"><br><br>
+
+                                <h6>4. Make Project ID as Mandatory While Creating The Project</h6>
+                                <p>Enabling <strong>Make Project ID as Mandatory While Creating The Project</strong>
+                                    enforces the requirement of a valid Project ID before saving any new project. This
+                                    setting improves data integrity and prevents unindexed project records from entering
+                                    the database.</p>
+
+                                <img src="project-config5.png" onclick="openModal('project-config5.png')"
+                                    alt="Make Project ID Mandatory Toggle" width="100%" height="auto"><br><br>
+
+                                <h6>5. Enable Program Manager in Project Creation</h6>
+                                <p>The <strong>Enable Program Manager in Project Creation</strong> option displays a
+                                    dedicated Program Manager selection field on the project setup form. This
+                                    establishes clear leadership oversight and streamlines governance for complex,
+                                    multi-tiered initiatives.</p>
+
+                                <img src="project-config6.png" onclick="openModal('project-config6.png')"
+                                    alt="Enable Program Manager Toggle" width="100%" height="auto"><br><br>
+
+                                <hr>
+
+                                <h5>Tracking Permissions &amp; Categorization</h5>
+
+                                <h6>1. Allow All Users to Track Time for All Project</h6>
+                                <p>Activating <strong>Allow All Users to Track Time for All Project</strong> removes
+                                    user-specific project assignment restrictions. Any employee can log working hours
+                                    against any active project, making it ideal for shared tasks or cross-functional
+                                    team collaborations.</p>
+
+                                <img src="project-config7.png" onclick="openModal('project-config7.png')"
+                                    alt="Allow All Users Track Time Toggle" width="100%" height="auto"><br><br>
+
+                                <h6>2. Enable Department for Projects</h6>
+                                <p>The <strong>Enable Department for Projects</strong> setting adds a Department field
+                                    to project records. Associating projects with specific departments enhances
+                                    corporate organization, simplifies filtering, and improves departmental financial
+                                    reporting.</p>
+
+                                <img src="project-config8.png" onclick="openModal('project-config8.png')"
+                                    alt="Enable Department for Projects Toggle" width="100%" height="auto"><br><br>
+
+                                <h6>3. Allow Same Project Names for Different Client</h6>
+                                <p>The <strong>Allow Same Project Names for Different Client</strong> toggle allows
+                                    identical project titles to exist simultaneously as long as they are assigned to
+                                    different clients. This accommodates standardized service offerings provided across
+                                    multiple external accounts.</p>
+
+                                <img src="project-config9.png" onclick="openModal('project-config9.png')"
+                                    alt="Allow Same Project Names Toggle" width="100%" height="auto"><br><br>
+
+                                <hr>
+
+                                <h5>Hours &amp; Capacity Management</h5>
+
+                                <h6>1. Enable Project Planned Hours</h6>
+                                <p>Enabling <strong>Enable Project Planned Hours</strong> allows project managers to
+                                    establish target estimated hours for each project. These planned figures provide a
+                                    baseline against which actual logged hours can be compared during progress tracking.
+                                </p>
+
+                                <img src="project-config10.png" onclick="openModal('project-config10.png')"
+                                    alt="Enable Project Planned Hours Toggle" width="100%" height="auto"><br><br>
+
+                                <h6>2. Calculate Project Allocated Hours based on Team Members</h6>
+                                <p>The <strong>Calculate Project Allocated Hours based on Team Members</strong> option
+                                    automatically sums individual team members' allocated hours to calculate total
+                                    project estimates. This eliminates manual calculation steps and improves capacity
+                                    planning accuracy.</p>
+
+                                <img src="project-config11.png" onclick="openModal('project-config11.png')"
+                                    alt="Calculate Project Allocated Hours Toggle" width="100%" height="auto"><br><br>
+
+                                <h6>3. Allow Member to Submit More Than Planned Hours</h6>
+                                <p>Toggling <strong>Allow Member to Submit More Than Planned Hours</strong> enables
+                                    users to log time beyond initial baseline limits when scope adjustments occur.
+                                    Disabling this rule strictly caps user timesheets at pre-approved estimates.</p>
+
+                                <img src="project-config12.png" onclick="openModal('project-config12.png')"
+                                    alt="Allow Submit More Than Planned Hours Toggle" width="100%"
+                                    height="auto"><br><br>
+
+                                <hr>
+
+                                <h5>Automation Settings</h5>
+
+                                <h6>1. Allow Auto Approve To Selected User Roles</h6>
+                                <p>The <strong>Allow Auto Approve To Selected User Roles</strong> dropdown enables
+                                    administrators to designate specific organizational roles (e.g., Administrators or
+                                    Project Managers) whose submitted timesheets bypass manual review cycles,
+                                    accelerating approval workflows.</p>
+
+                                <img src="project-config13.png" onclick="openModal('project-config13.png')"
+                                    alt="Allow Auto Approve Dropdown Selection" width="100%" height="auto"><br><br>
+                                <h2 id="_dashboards"><a id=timesheet-field-configuration
+                                        class="header-icon-link highlight " href=#>Timesheet Field
+                                        Configuration Guide <i class="fas fa-link "
+                                            style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                <br>
+
+                                <p>This document details each available option under the <strong>Timesheet Field
+                                        Configuration</strong> settings, outlining how administrators can tailor field
+                                    visibility and default behaviors during time entry.</p>
+
+                                <h5>Accessing Timesheet Field Configuration</h5>
+                                <p>To access these settings, navigate to <strong>Timesheet Customization</strong> from
+                                    the main settings menu and click on <strong>Configure</strong> next to <em>Timesheet
+                                        Field Configuration</em>. This action launches the <strong>Timesheet
+                                        Fields</strong> configuration panel.</p>
+
+                                <img src="timesheet-field1.png" onclick="openModal('timesheet-field1.png')"
+                                    alt="Open Timesheet Field Configuration" width="100%" height="auto"><br><br>
+
+                                <hr>
+
+                                <h5>Timesheet Field Options</h5>
+
+                                <h6>1. Billable Toggle</h6>
+                                <p>The <strong>Billable</strong> setting controls whether employees can designate
+                                    individual time entries as billable or non-billable. When switched on, a
+                                    billable field becomes visible on time entry forms, helping organizations
+                                    distinguish between client-billable hours and non-billable internal work.
+                                </p>
+
+                                <img src="timesheet-field2.png" onclick="openModal('timesheet-field2.png')"
+                                    alt="Configure Billable Field" width="100%" height="auto"><br><br>
+
+                                <h5>2. Department ID</h5>
+                                <p>Enabling the <strong>Department ID</strong> setting renders the department selection
+                                    field inside timesheets. This allows employees to tag their logged hours to
+                                    specific departments, improving reporting accuracy and enabling streamlined cost
+                                    allocation.</p>
+
+                                <img src="timesheet-field3.png" onclick="openModal('timesheet-field3.png')"
+                                    alt="Configure Department ID Field" width="100%" height="auto"><br><br>
+
+                                <h5>3. Work Place &amp; Work Place Options</h5>
+                                <p>The <strong>Work Place</strong> field lets users record where their daily tasks were
+                                    completed. Administrators can define selectable location presets—such as
+                                    <em>On-Site</em>, <em>Work From Home</em>, or <em>Work From Office</em>—to fit
+                                    organizational tracking preferences.
+                                </p>
+
+                                <img src="timesheet-field4.png" onclick="openModal('timesheet-field4.png')"
+                                    alt="Configure Work Place and Options" width="100%" height="auto"><br><br>
+
+                                <hr>
+
+                                <h4>Home Page Configuration</h4>
+                                <p>Clicking <strong>Configure</strong> next to <em>Home Page Configuration</em> opens
+                                    the <strong>Home Pivot Configuration</strong> panel, where administrators can select
+                                    which widgets and controls appear on the user's primary landing view.</p>
+
+                                <img src="timesheet-field5.png" onclick="openModal('timesheet-field5.png')"
+                                    alt="Open Home Page Configuration Panel" width="100%" height="auto"><br><br>
+
+                                <h5>1. Show Status</h5>
+                                <p>When the <strong>Show Status</strong> toggle is activated, overall timesheet status
+                                    indicators are added to the home screen. This provides employees with
+                                    real-time insight into the progress and approval state of their submitted
+                                    timesheets.</p>
+
+                                <img src="timesheet-field6.png" onclick="openModal('timesheet-field6.png')"
+                                    alt="Show Status Configuration" width="100%" height="auto"><br><br>
+
+                                <h5>2. Show My Task</h5>
+                                <p>Enabling <strong>Show My Task</strong> places assigned active tasks directly onto the
+                                    main timesheet homepage. Users can quickly view and access their current
+                                    workload without navigating through additional menus.</p>
+
+                                <img src="timesheet-field7.png" onclick="openModal('timesheet-field7.png')"
+                                    alt="Show My Task Configuration" width="100%" height="auto"><br><br>
+
+                                <h5>3. Show Task Status</h5>
+                                <p>The <strong>Show Task Status</strong> setting adds status indicators (e.g.,
+                                    <em>Open</em>, <em>In Progress</em>, or <em>Completed</em>) next to individual tasks
+                                    on the homepage. This gives users and managers quick visibility into task
+                                    completion rates.
+                                </p>
+
+                                <img src="timesheet-field8.png" onclick="openModal('timesheet-field8.png')"
+                                    alt="Show Task Status Configuration" width="100%" height="auto"><br><br>
+
+                                <h5>4. Daily Time Tracking (Track Time)</h5>
+                                <p>This section enables administrators to configure daily tracking modes, such as
+                                    <strong>Track Time</strong>, <strong>Log Time</strong>, and
+                                    <strong>Duration</strong> options based on organizational workflow needs.
+                                </p>
+
+                                <img src="timesheet-field9.png" onclick="openModal('timesheet-field9.png')"
+                                    alt="Daily Time Tracking Configuration" width="100%" height="auto"><br><br>
+
+                                <h5> <a href="">5. Log Time Interval</a></h5>
+                                <p>The <strong>Log Time Interval</strong> setting defines the minimum time increments
+                                    (such as <em>15 Minutes</em> or <em>30 Minutes</em>) available when users record
+                                    their hours, ensuring standard and consistent time logging.</p>
+
+                                <img src="timesheet-field10.png" onclick="openModal('timesheet-field10.png')"
+                                    alt="Log Time Interval Selection" width="100%" height="auto"><br><br>
+                            </ul>
+                            <h2 id="_dashboards"><a id="task-configuration-guide" class="header-icon-link highlight "
+                                    href=#>Task Configuration Guide<i class="fas fa-link "
+                                        style="font-size:12px; color:lightgray;"></i></a> </h2>
+
+                            <p>Each section below outlines an available option under Task Configuration, featuring its
+                                corresponding screenshot and a detailed explanation of its function and benefit[cite:
+                                8].</p>
+
+                            <hr>
+
+                            <h5>Accessing Task Configuration</h5>
+                            <p>To open these settings, navigate to <strong>Timesheet Customization</strong> within the
+                                application settings menu and select <strong>Configure</strong> adjacent to <em>Task
+                                    Configuration</em>. This opens the Task Configuration side panel, which
+                                serves as the central control area for managing all task-related parameters and
+                                validation rules.</p>
+
+                            <img src="task-config1.png" onclick="openModal('task-config1.png')"
+                                alt="Open Task Configuration Panel" width="100%" height="auto"><br><br>
+
+                            <hr>
+
+                            <h5>Task Management &amp; Identification Settings</h5>
+
+                            <h6>1. Enable Task</h6>
+                            <p>The <strong>Enable Task</strong> setting acts as the global switch for task management
+                                throughout the system. Toggling this setting off restricts users from creating
+                                or selecting tasks across all timesheets. It provides administrators full
+                                control over overall task feature availability based on operational needs.</p>
+
+                            <img src="task-config2.png" onclick="openModal('task-config2.png')" alt="Enable Task Toggle"
+                                width="100%" height="auto"><br><br>
+
+                            <h6>2. Enable Task ID</h6>
+                            <p>Activating <strong>Enable Task ID</strong> assigns a unique identification code to every
+                                individual task created in the platform. Distinct Task IDs greatly enhance
+                                cross-departmental searching, audit trails, and reporting capabilities. This
+                                setup is highly recommended for structured project management workflows.</p>
+
+                            <img src="task-config3.png" onclick="openModal('task-config3.png')"
+                                alt="Enable Task ID Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>3. Task ID Auto Generate</h6>
+                            <p>Clicking <strong>Configure</strong> next to <em>Task ID Auto Generate</em> allows
+                                administrators to set up standardized naming conventions. This configuration
+                                modal lets you define custom prefix and suffix rules to automatically assign sequential
+                                Task IDs upon creation. Utilizing auto-generation removes manual entry errors
+                                and ensures naming consistency across projects.</p>
+
+                            <img src="task-config4.png" onclick="openModal('task-config4.png')"
+                                alt="Task ID Auto Generate Configure Button" width="100%" height="auto"><br><br>
+                            <img src="task-config5.png" onclick="openModal('task-config5.png')"
+                                alt="Task ID Configuration Modal" width="100%" height="auto"><br><br>
+
+                            <hr>
+
+                            <h5>Task Tracking &amp; Scheduling Options</h5>
+
+                            <h6>1. Task Allocated Hours</h6>
+                            <p>The <strong>Task Allocated Hours</strong> feature displays estimated or budgeted hours
+                                directly on each task record. This enables project managers to compare planned
+                                time against actual progress in real time. It serves as a key tool for resource
+                                scheduling, capacity planning, and workload distribution.</p>
+
+                            <img src="task-config6.png" onclick="openModal('task-config6.png')"
+                                alt="Task Allocated Hours Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>2. Task Tracked Hours</h6>
+                            <p>Enabling <strong>Task Tracked Hours</strong> tracks and displays the cumulative time
+                                logged by team members against a task. It delivers immediate visibility into
+                                task progress and overall team productivity. These tracked values populate
+                                directly into analytics dashboards and progress reports.</p>
+
+                            <img src="task-config7.png" onclick="openModal('task-config7.png')"
+                                alt="Task Tracked Hours Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>3. Recurring Task</h6>
+                            <p>The <strong>Recurring Task</strong> setting automatically pre-populates routine or
+                                repeating tasks for upcoming billing cycles. Administrators can specify the
+                                exact number of months for prepopulating due and overdue items. This automation
+                                significantly lowers manual administrative overhead for routine project tasks.
+                            </p>
+
+                            <img src="task-config8.png" onclick="openModal('task-config8.png')"
+                                alt="Recurring Task Configuration" width="100%" height="auto"><br><br>
+
+                            <hr>
+
+                            <h5>Validation Rules &amp; User Permissions</h5>
+
+                            <h6>1. Mandatory Task Selection While Tracking Time</h6>
+                            <p>When <strong>Mandatory Task Selection While Tracking Time</strong> is enabled, users must
+                                associate their logged hours with a valid task. The system prevents users from
+                                saving or submitting blank task entries on their timesheet. This rule ensures
+                                complete data collection and accurate task-level cost accounting.</p>
+
+                            <img src="task-config9.png" onclick="openModal('task-config9.png')"
+                                alt="Mandatory Task Selection Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>2. Make Task Start Date and End Date Mandatory</h6>
+                            <p>Activating <strong>Make Task Start Date and End Date Mandatory</strong> enforces explicit
+                                scheduling windows during task creation. Requiring start and finish dates
+                                improves timeline accuracy across project roadmaps. It also enables reliable
+                                system calculations for identifying overdue or delayed tasks.</p>
+
+                            <img src="task-config10.png" onclick="openModal('task-config10.png')"
+                                alt="Make Task Dates Mandatory Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>3. Allow Self Assign Task</h6>
+                            <p>The <strong>Allow Self Assign Task</strong> setting permits team members to self-allocate
+                                unassigned tasks directly from the project pool. Administrators can configure
+                                whether self-assigned tasks default to <em>Billable</em> or <em>Non Billable</em>
+                                status. This option increases team agility while reducing the need for manual
+                                manager assignments.</p>
+
+                            <img src="task-config11.png" onclick="openModal('task-config11.png')"
+                                alt="Allow Self Assign Task Settings" width="100%" height="auto"><br><br>
+
+                            <h6>4. Allocate Task to New Project Team Member</h6>
+                            <p>Enabling <strong>Allocate Task to New Project Team Member</strong> automatically assigns
+                                default project tasks to users newly added to a team. New members gain
+                                immediate visibility into their baseline responsibilities without manual onboarding
+                                steps. It simplifies team scaling and streamlines project setup.</p>
+
+                            <img src="task-config12.png" onclick="openModal('task-config12.png')"
+                                alt="Allocate Task to New Team Member Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>5. Allow Time Entry After Task Deadline During Timesheet Submission</h6>
+                            <p>The <strong>Allow Time Entry After Task Deadline</strong> control permits users to log
+                                hours against tasks even after their designated due dates have passed. This
+                                guarantees that all work performed on overdue tasks is still captured for accurate
+                                payroll and client billing. If strict timeline enforcement is required,
+                                disabling this option blocks late submissions.</p>
+
+                            <img src="task-config13.png" onclick="openModal('task-config13.png')"
+                                alt="Allow Time Entry After Deadline Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>6. Allow Users to View the Task Allocated Hours</h6>
+                            <p>Toggling <strong>Allow Users to View the Task Allocated Hours</strong> grants team
+                                members visibility into their assigned time budgets. Employees can monitor
+                                their remaining effort against initial estimates directly from their time-logging
+                                interface. This transparency helps employees manage their time effectively to
+                                prevent budget overruns.</p>
+
+                            <img src="task-config14.png" onclick="openModal('task-config14.png')"
+                                alt="Allow Users View Allocated Hours Toggle" width="100%" height="auto"><br><br>
+
+                            <h6>7. Enable Department for Task</h6>
+                            <p>The <strong>Enable Department for Task</strong> setting links individual tasks with
+                                organizational departments. Associating tasks with departments enables advanced
+                                filtering and cross-departmental cost distribution analysis. This functionality
+                                is particularly useful for enterprise organizations managing complex, multi-departmental
+                                operations.</p>
+
+                            <img src="task-config15.png" onclick="openModal('task-config15.png')"
+                                alt="Enable Department for Task Toggle" width="100%" height="auto"><br><br>
+
+                            <h2 id="_dashboards"><a id="activity-configuration" class="header-icon-link highlight "
+                                    href=#>Activity Configuration Guide <i class="fas fa-link "
+                                        style="font-size:12px; color:lightgray;"></i></a> </h2>
+
+                            <p>This document details each available option under the <strong>Activity
+                                    Configuration</strong> settings, explaining how administrators can manage activity
+                                visibility, enforcement, and self-assignment during time tracking.</p>
+
+                            <hr>
+
+                            <h5>Accessing Activity Configuration</h5>
+                            <p>To access these settings, navigate to <strong>Timesheet Customization</strong> from the
+                                main settings menu and click on <strong>Configure</strong> next to <em>Activity
+                                    Configuration</em>. This action opens the side panel where all activity
+                                visibility and validation rules are managed.</p>
+
+                            <img src="Activity-Config1.png" onclick="openModal('Activity-Config1.png')"
+                                alt="Open Activity Configuration" width="100%" height="auto"><br><br>
+
+                            <hr>
+
+                            <h5>Activity Settings &amp; Controls</h5>
+
+                            <h6>1. Display Activity</h6>
+                            <p>The <strong>Display Activity</strong> toggle determines whether the activity field is
+                                accessible across the application. When enabled, users can categorize their
+                                logged hours by selecting specific activities. Disabling this setting removes
+                                activity selection entirely, streamlining the interface for simpler workflows.
+                            </p>
+
+                            <img src="Activity-Config2.png" onclick="openModal('Activity-Config2.png')"
+                                alt="Display Activity Toggle Configuration" width="100%" height="auto"><br><br>
+
+                            <h6>2. Mandatory Activity Selection While Tracking Time</h6>
+                            <p>When the <strong>Mandatory Activity Selection While Tracking Time</strong> option is
+                                enabled, users are required to pick an activity before submitting or saving a timesheet
+                                entry. This setting ensures data completeness and improves the quality of
+                                activity-based reporting.</p>
+
+                            <img src="Activity-Config3.png" onclick="openModal('Activity-Config3.png')"
+                                alt="Mandatory Activity Selection Configuration" width="100%" height="auto"><br><br>
+
+                            <h6>3. Allow Self Assign Activity</h6>
+                            <p>The <strong>Allow Self Assign Activity</strong> toggle empowers employees to assign open
+                                activities to themselves without needing admin approval. This option offers
+                                team members added operational flexibility while reducing repetitive administrative
+                                requests.</p>
+
+                            <img src="Activity-Config4.png" onclick="openModal('Activity-Config4.png')"
+                                alt="Allow Self Assign Activity Configuration" width="100%" height="auto"><br><br>
+
+                            <h2 id="_dashboards"><a id="user-configuration" class="header-icon-link highlight "
+                                    href=#>User Configuration<i class="fas fa-link "
+                                        style="font-size:12px; color:lightgray;"></i></a> </h2>
+
+                            <p>This Knowledge Base explains the User Configuration options available under Timesheet
+                                Customization. Each section below contains the correctly matched screenshot and a
+                                detailed explanation of the corresponding feature. </p>
+                            <img src="User-con1.png" onclick="openModal('User-con1.png')"
+                                alt="Allow Self Assign Activity Configuration" width="100%" height="auto"><br><br>
+                            <p>Navigate to Timesheet Customization and click the Configure button beside User
+                                Configuration. This opens the User Configuration panel where administrators can enable
+                                or disable user-specific fields available in the timesheet. These settings help
+                                organizations expose only the required information to end users based on business
+                                requirements. </p>
+
+                            <h6>Enable Employee ID </h6>
+                            <img src="User-con2.png" onclick="openModal('User-con2.png')"
+                                alt="Allow Self Assign Activity Configuration" width="100%" height="auto"><br><br>
+                            <p>When this option is enabled, the Employee ID field becomes available throughout the
+                                timesheet process wherever applicable. It allows organizations to associate timesheet
+                                records with unique employee identifiers for better tracking and reporting. If disabled,
+                                the Employee ID field is hidden from users and is not available during timesheet
+                                operations. </p>
+                            <h6>Enable On-Site Hourly Rate </h6>
+                            <img src="User-con3.png" onclick="openModal('User-con3.png')"
+                                alt="Allow Self Assign Activity Configuration" width="100%" height="auto"><br><br>
+                            <p>When enabled, users can work with the On-Site Hourly Rate field wherever the application
+                                supports it. This feature is useful for organizations that bill customers based on
+                                employee on-site hourly rates or maintain project costing information. When disabled,
+                                the hourly rate field is hidden, simplifying the interface for organizations that do not
+                                require rate management. </p>
+                            <h2 id="reports-configuration">Reports Configuration</h2>
+                            <p>This knowledge base explains every setting available under Reports Configuration. Each
+                                section contains the correctly matched screenshot and a detailed explanation of the
+                                feature.</p>
+
+                            <h6>Open Reports Configuration</h6>
+                            <img src="Reports-config1.png" onclick="openModal('Reports-config1.png')"
+                                alt="Open Reports Configuration" width="100%" height="auto"><br><br>
+                            <p>Navigate to Timesheet Customization and click Configure beside Reports Configuration.
+                                This page contains all report-related settings used to control report visibility, export
+                                behavior, and financial information. Administrators can customize report access
+                                according to organizational requirements.</p>
+
+                            <hr>
+
+                            <!-- 1. Enable Client Reports -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="enable-client-reports">
+                                <ul class="page-list">
+                                    <h6>1. Enable Client Reports</h6>
+                                    <p>Enables client-based reports throughout the application. Users can generate
+                                        reports grouped by client and review client-specific timesheet data. Disable
+                                        this option if client reports should not be available.</p>
+
+                                    <img src="Reports-config2.png" onclick="openModal('Reports-config2.png')"
+                                        alt="Enable Client Reports Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 2. Enable Itemized Report -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="enable-itemized-report">
+                                <ul class="page-list">
+                                    <h6>2. Enable Itemized Report</h6>
+                                    <p>Allows users to download detailed reports containing individual time entries.
+                                        Each record is displayed separately for easier analysis and auditing. This is
+                                        useful for billing verification and activity tracking.</p>
+
+                                    <img src="Reports-config3.png" onclick="openModal('Reports-config3.png')"
+                                        alt="Enable Itemized Report Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 3. Enable User Report -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="enable-user-report">
+                                <ul class="page-list">
+                                    <h6>3. Enable User Report</h6>
+                                    <p>Displays reports for individual users. Managers can review logged hours,
+                                        submitted work, and user productivity. This improves employee performance
+                                        monitoring.</p>
+
+                                    <img src="Reports-config4.png" onclick="openModal('Reports-config4.png')"
+                                        alt="Enable User Report Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 4. Enable Team Reports -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="enable-team-reports">
+                                <ul class="page-list">
+                                    <h6>4. Enable Team Reports</h6>
+                                    <p>Enables report generation at the team level. Managers can compare workload and
+                                        utilization across different teams. This supports planning and reporting
+                                        activities.</p>
+
+                                    <img src="Reports-config5.png" onclick="openModal('Reports-config5.png')"
+                                        alt="Enable Team Reports Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 5. Select Time Format to Apply When Downloading Report Hours -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="select-time-format">
+                                <ul class="page-list">
+                                    <h6>5. Select Time Format to Apply When Downloading Report Hours</h6>
+                                    <p>Defines the format used when report hours are exported. Available options include
+                                        HH:MM and HH.decimal. The selected format is applied consistently to downloaded
+                                        reports.</p>
+
+                                    <img src="Reports-config6.png" onclick="openModal('Reports-config6.png')"
+                                        alt="Select Time Format Dropdown Field" width="100%" height="auto"><br><br>
+                                    <img src="Reports-config7.png" onclick="openModal('Reports-config7.png')"
+                                        alt="Select Time Format Dropdown Options" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 6. Exclude Finance Info from Reports -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="exclude-finance-info">
+                                <ul class="page-list">
+                                    <h6>6. Exclude Finance Info from Reports</h6>
+                                    <p>Removes financial information from generated reports when enabled. This helps
+                                        prevent confidential billing or cost information from being shared. It improves
+                                        report security.</p>
+
+                                    <img src="Reports-config8.png" onclick="openModal('Reports-config8.png')"
+                                        alt="Exclude Finance Info Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 7. Role-Based Exclusion of Financial Information in Reports -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="role-based-exclusion">
+                                <ul class="page-list">
+                                    <h6>7. Role-Based Exclusion of Financial Information in Reports</h6>
+                                    <p>Allows administrators to specify which roles should be restricted from viewing
+                                        financial information in reports. Multiple roles can be selected based on
+                                        business needs, providing granular access control. The role picker displays
+                                        available roles including Coordinator, Program Manager, Project Manager, Project
+                                        Observer, and Users. Select one or more roles to apply financial information
+                                        restrictions and save the configuration.</p>
+
+                                    <img src="Reports-config9.png" onclick="openModal('Reports-config9.png')"
+                                        alt="Role-Based Exclusion Dropdown and Role Selection" width="100%"
+                                        height="auto"><br><br>
+                                </ul>
+                            </div>
+                            <h2 id="_dashboards"><a id="weekly-timesheet-view-preferences"
+                                    class="header-icon-link highlight" href="#">Weekly Timesheet View Preferences <i
+                                        class="fas fa-link" style="font-size:12px; color:lightgray;"></i></a> </h2>
+                            <p>This knowledge base explains every setting available under Weekly Timesheet View
+                                Preferences. Each section contains the correctly matched screenshot and a detailed
+                                explanation of the feature.</p>
+
+                            <h6>Open Weekly Timesheet View Preferences</h6>
+                            <img src="Weekly-view1.png" onclick="openModal('Weekly-view1.png')"
+                                alt="Open Weekly Timesheet View Preferences" width="100%" height="auto"><br><br>
+                            <p>Navigate to Timesheet Customization and click Configure beside Weekly Timesheet View
+                                Preferences. This page contains settings that control the appearance and behavior of the
+                                weekly timesheet page. Administrators can enable or disable features based on
+                                organizational requirements.</p>
+
+                            <hr>
+
+                            <!-- 1. Show Copy Previous Week -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="show-copy-previous-week">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">1. Show Copy
+                                            Previous Week <i class="fas fa-link"
+                                                style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                    <p>Enables the Copy Previous Week option on the weekly timesheet page. Users can
+                                        quickly copy timesheet entries from the previous week instead of entering the
+                                        same data again. This reduces manual effort and improves productivity.</p>
+
+                                    <img src="Weekly-view2.png" onclick="openModal('Weekly-view2.png')"
+                                        alt="Show Copy Previous Week Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 2. Show Clone -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="show-clone">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">2. Show Clone <i
+                                                class="fas fa-link" style="font-size:12px; color:lightgray;"></i></a>
+                                    </h2>
+                                    <p>Displays the Clone option for weekly timesheets. Users can duplicate an existing
+                                        timesheet to create another with similar entries. This is useful when work
+                                        patterns are repeated across weeks.</p>
+
+                                    <img src="Weekly-view3.png" onclick="openModal('Weekly-view3.png')"
+                                        alt="Show Clone Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 3. Show Select Template -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="show-select-template">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">3. Show Select
+                                            Template <i class="fas fa-link"
+                                                style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                    <p>Displays the Select Template option in the weekly timesheet. Users can choose
+                                        predefined templates for faster timesheet entry. This helps maintain consistency
+                                        and saves time.</p>
+
+                                    <img src="Weekly-view4.png" onclick="openModal('Weekly-view4.png')"
+                                        alt="Show Select Template Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 4. Show Pending Timesheets Week Number -->
+                            <div class="bg-light p-4 remove-padding common-scroll"
+                                id="show-pending-timesheets-week-number">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">4. Show Pending
+                                            Timesheets Week Number <i class="fas fa-link"
+                                                style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                    <p>Displays the week number for pending timesheets. Users can easily identify which
+                                        reporting week requires action. This improves visibility and reduces confusion
+                                        during submissions.</p>
+
+                                    <img src="Weekly-view5.png" onclick="openModal('Weekly-view5.png')"
+                                        alt="Show Pending Timesheets Week Number Toggle" width="100%"
+                                        height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 5. Display Manual vs Tracktime -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="display-manual-vs-tracktime">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">5. Display
+                                            Manual vs Tracktime <i class="fas fa-link"
+                                                style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                    <p>Shows a comparison between manually entered time and tracked time. Users and
+                                        managers can verify recorded hours against tracked hours. This improves
+                                        reporting accuracy and compliance.</p>
+
+                                    <img src="Weekly-view6.png" onclick="openModal('Weekly-view6.png')"
+                                        alt="Display Manual vs Tracktime Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 6. Enable Frequently Used Entries -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="enable-frequently-used-entries">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">6. Enable
+                                            Frequently Used Entries <i class="fas fa-link"
+                                                style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                    <p>Displays frequently used projects, tasks, or activities for quick selection.
+                                        Users can add recurring entries with fewer clicks. This speeds up weekly
+                                        timesheet completion.</p>
+
+                                    <img src="Weekly-view7.png" onclick="openModal('Weekly-view7.png')"
+                                        alt="Enable Frequently Used Entries Toggle" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 7. Enable Terms and Condition in Timesheet Submission -->
+                            <div class="bg-light p-4 remove-padding common-scroll" id="enable-terms-and-condition">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">7. Enable Terms
+                                            and Condition in Timesheet Submission <i class="fas fa-link"
+                                                style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                    <p>Enables a Terms and Conditions section during timesheet submission.
+                                        Administrators can enter formatted text that users must review before submitting
+                                        their timesheets. The editor supports formatting and allows the content to be
+                                        saved for future submissions.</p>
+
+                                    <img src="Weekly-view8.png" onclick="openModal('Weekly-view8.png')"
+                                        alt="Enable Terms and Condition Setup" width="100%" height="auto"><br><br>
+                                </ul>
+                            </div>
+
+                            <!-- 8. Display Project ID with Client Project -->
+                            <div class="bg-light p-4 remove-padding common-scroll"
+                                id="display-project-id-with-client-project">
+                                <ul class="page-list">
+                                    <h2 id="_dashboards"><a class="header-icon-link highlight" href="#">8. Display
+                                            Project ID with Client Project <i class="fas fa-link"
+                                                style="font-size:12px; color:lightgray;"></i></a> </h2>
+                                    <p>Displays the internal Project ID together with the Client Project name. Users can
+                                        easily distinguish projects with similar names by viewing the associated ID.
+                                        This improves project identification and reporting accuracy.</p>
+
+                                    <img src="Weekly-view9.png" onclick="openModal('Weekly-view9.png')"
+                                        alt="Display Project ID with Client Project Toggle" width="100%"
+                                        height="auto"><br><br>
+                                </ul>
+                            </div>
+                            <h2 id="_dashboards"><a id="timesheet-comments" class="header-icon-link highlight "
+                                    href=#>Timesheet Comments Configuration<i class="fas fa-link "
+                                        style="font-size:12px; color:lightgray;"></i></a> </h2>
+                            <p>This document explains every option available under Timesheet Comments Configuration.
+                                Each section contains the correctly matched screenshot and a detailed explanation of the
+                                feature.</p>
+                            <h6>Open Timesheet Comments Configuration </h6>
+                            <img src="Timesheet-comments1.png" onclick="openModal('Timesheet-comments1.png')"
+                                alt="Timesheet-comments1" width="100%" height="auto"><br><br>
+                            <p>Navigate to Timesheet Customization and click the Configure button beside Timesheet
+                                Comments Configuration. This page allows administrators to control how comments behave
+                                during weekly timesheet submission. These settings help organizations enforce comment
+                                visibility, editing permissions, and mandatory comment policies. </p>
+                            <h6>Hide Comments in Weekly Timesheet </h6>
+                            <img src="Timesheet-comments2.png" onclick="openModal('Timesheet-comments2.png')"
+                                alt="Timesheet-fields-mandatory" width="100%" height="auto"><br><br>
+                            <p>When enabled, the comments section is hidden from the Weekly Timesheet page. Users will
+                                not be able to view or add comments while filling or reviewing their weekly timesheet.
+                                This option is useful for organizations that do not require comments as part of their
+                                timesheet process. </p>
+                            <h6>Allow User to Edit Comments of Submitted Timesheet </h6>
+                            <img src="Timesheet-comments3.png" onclick="openModal('Timesheet-comments3.png')"
+                                alt="Timesheet-fields-mandatory" width="100%" height="auto"><br><br>
+                            <p>When enabled, users can modify the comments even after a timesheet has been submitted.
+                                This allows employees to update or clarify information without recreating the entire
+                                timesheet. It provides flexibility while maintaining accurate communication between
+                                users and approvers. </p>
+                            <h6>Make Comments Mandatory while Submitting Weekly Timesheet </h6>
+                            <img src="Timesheet-comments4.png" onclick="openModal('Timesheet-comments4.png')"
+                                alt="Timesheet-fields-mandatory" width="100%" height="auto"><br><br>
+                            <p>When enabled, users must enter a comment before submitting their weekly timesheet. The
+                                system prevents submission until a valid comment is provided. This helps organizations
+                                capture submission notes, work summaries, or other mandatory business information. </p>
+
+
+                            <h2 id="_dashboards"><a id="timesheet-field-mandatory" class="header-icon-link highlight "
+                                    href=#>Timesheet Field Mandatory Configuration<i class="fas fa-link "
+                                        style="font-size:12px; color:lightgray;"></i></a> </h2>
+                            <p>This document explains the Timesheet Field Mandatory Configuration settings. The
+                                screenshots are matched with the correct screen and describe how administrators
+                                configure mandatory timesheet fields for each client. </p>
+                            <h6>Open Timesheet Field Mandatory Configuration </h6>
+                            <img src="Timesheet-fields-mandatory1.png"
+                                onclick="openModal('Timesheet-fields-mandatory1.png')" alt="Timesheet-fields-mandatory"
+                                width="100%" height="auto"><br><br>
+                            <p>Navigate to Timesheet Customization and click the Configure button beside Timesheet Field
+                                Mandatory Configuration. This opens the configuration page where administrators can
+                                control which timesheet fields are active and mandatory for each client. These settings
+                                provide flexibility by allowing different clients to have different mandatory field
+                                requirements.</p>
+                            <h6>Timesheet Field Configuration Screen </h6>
+                            <img src="Timesheet-fields-mandatory1.png"
+                                onclick="openModal('Timesheet-fields-mandatory1.png')" alt="Timesheet-fields-mandatory"
+                                width="100%" height="auto"><br><br>
+                            <p>The configuration grid displays all available clients along with configurable timesheet
+                                fields such as Task, Activity, Work Location, Employee Type, Country, Learning Activity,
+                                and Task Outcome. The Active checkbox must be enabled before any field can be marked as
+                                mandatory, ensuring only active fields are enforced during timesheet entry. After
+                                configuring the required fields for each client, click Save to apply the changes or
+                                Cancel to discard the modifications. </p>
+                        </div>
+                        <p class="post-meta border-bottom pb-3 mb-0 mt-3 " id="date">
+                        <nav class="pagination mt-3">
+                            <a class="nav nav-prev " href="../general/ " aria-label="Previous page"><i
+                                    class="ti-arrow-left mr-2"></i> <span class="d-none d-md-block">General
+                                    Settings</span></a>
+                            <a class="nav nav-next " href="../role/" aria-label="Previous page"> <span
+                                    class="d-none d-md-block">Users</span><i class="ti-arrow-right ml-2"></i></a>
+                        </nav>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div>
+    </section>
+    <div id="myModal" class="modal">
+
+        <div class="modal-content">
+            <span class="close_bt cursor_bt" onclick="closeModal()">&times;</span>
+            <div class="mySlides">
+                <img src="" id="imageId" style="width:100%">
+            </div>
+
+        </div>
+    </div>
+
+   <div id="footer-container"></div>
+  <script src="/footer/index.js"></script>
+    <script src="../../../../../js/script.min.js"></script>
+    <script>
+        function openModal(src) {
+
+            document.getElementById("imageId").src = src;
+            document.getElementById("myModal").style.display = "block";
+        }
+
+        function closeModal() {
+            document.getElementById("myModal").style.display = "none";
+
+        }
+
+        date = new Date().toLocaleDateString();
+        document.getElementById("date").innerHTML = date;
+    </script>
+
+    <script src="/js/plus-toggle.js"></script>
+</body>
+<script src="../../../../../js/header-footer.js"></script>
+<script src="../../hdm-admin-aside-js/hdm-admin-aside.js"></script>
+<script src="../../../../../js/showhidefunction.js"></script>
+
+</html>
