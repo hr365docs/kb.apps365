@@ -112,7 +112,7 @@ export function showOtpDialog() {
     <label>Verification code<input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
     <p role="status" aria-live="polite"></p>
     <div class="cw-otp-actions"><button type="submit">Verify</button><button type="button" data-action="resend">Resend code</button><button type="button" data-action="change-email">Use a different email</button><button type="button" data-action="close">Close</button></div></form>`;
-  card.querySelector(".cw-otp-description").textContent = `Enter the six-digit code sent to ${info.email || "your email"}. Your code will not appear in the conversation.`;
+  card.querySelector(".cw-otp-description").textContent = `Enter the six-digit code sent to ${info.email || "your email"}. `;
   const field = card.querySelector("input");
   const status = card.querySelector('[role="status"]');
   let busy = false;

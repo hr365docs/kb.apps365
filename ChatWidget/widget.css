@@ -191,6 +191,11 @@ body {
     top: 0 !important;
     transform: none;
 }
+/* While the chat fills the screen, the host page must not scroll behind it */
+html:has(.cw-widget.is-expanded:not([hidden])),
+html:has(.cw-widget.is-expanded:not([hidden])) body {
+    overflow: hidden !important;
+}
 .myClass {
     font-family: segoe;
     font-weight: 750;
@@ -628,6 +633,7 @@ body {
     flex: 1;
     padding: 0 20px 24px;
     scrollbar-width: thin;
+    scrollbar-color: #cfd4dc transparent;
 }
 .cw-history-item {
     padding: 10px 8px;
@@ -1381,6 +1387,13 @@ button.cw-bot-file:disabled {
 .cw-agent-timestamp {
     display: block;
     margin: 4px 0 0 2px;
+}
+/* "You stopped this response." after a stopped answer */
+.cw-stopped-note {
+    font-size: 13px;
+    font-style: italic;
+    color: var(--cw-text-muted);
+    margin: -4px 0 16px 2px;
 }
 .cw-live-notice {
     text-align: center;

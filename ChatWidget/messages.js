@@ -8,7 +8,7 @@ import { syncBrandLogos, updateEmptyStateGreeting } from "./branding-ui.js";
 import { clearMessages, escapeHtml, fluentIconHtml, renderChatAttachmentCard, renderMarkdown, scrollToBottom, scrollToMessageStart, showToast } from "./ui-utils.js";
 import { ensureWebChatInitialized, waitForWebChatReady } from "./directline.js";
 import { hydrateLiveAttachments } from "./live-attachments.js";
-import { sendMessage, updateSendButton } from "./composer.js";
+import { canStopGeneration, sendMessage, updateSendButton } from "./composer.js";
 
 const feedbackCache = {};
 let responseTimeoutTimer = null;
@@ -31,6 +31,9 @@ function bindSupportSelectButtons(container) {
       button.disabled = disabled;
     });
     container.classList.toggle("is-submitted", disabled);
+    // Hide the prompt as soon as a choice is made (and bring it back if the send is undone).
+
+    container.hidden = disabled;
   }
 
   async function sendSupportSelection(button, supportType, label) {
@@ -349,6 +352,17 @@ export function appendUserMessage(activity) {
   return wrap;
 }
 
+// "You stopped this response." under the question whose answer the user stopped.
+function appendStoppedNote(text) {
+  hideEmptyState();
+  const note = document.createElement("div");
+  note.className = "cw-stopped-note";
+  note.setAttribute("role", "status");
+  note.textContent = text || "You stopped this response.";
+  body.appendChild(note);
+  scrollToBottom();
+}
+
 function appendCopilotMessage(text, messageId) {
   hideLoading();
   hideEmptyState();
@@ -452,7 +466,9 @@ export function renderActivity(activity) {
   if (state.renderedMessageIds.has(id)) return;
   state.renderedMessageIds.add(id);
 
-  if (activity.from && activity.from.role === "user") {
+  if (activity.stopped === true) {
+    appendStoppedNote(activity.text);
+  } else if (activity.from && activity.from.role === "user") {
     appendUserMessage(activity);
   } else if (activity.from && activity.from.role === "agent") {
     // Agent text, agent images (live chat), or both.
@@ -472,8 +488,11 @@ export function renderActivity(activity) {
 
 export function showLoading() {
   state.isWaitingForResponse = true;
-  if (input) input.disabled = true;
-  if (attachBtn) attachBtn.disabled = true;
+  // While an answer can be stopped the user may already type the next question; otherwise
+  // (email check, OTP) the composer stays locked until the bot replies, as before.
+  const stoppable = canStopGeneration();
+  if (input) input.disabled = !stoppable;
+  if (attachBtn) attachBtn.disabled = !stoppable;
 
   clearTimeout(responseTimeoutTimer);
   responseTimeoutTimer = setTimeout(() => {
@@ -485,7 +504,7 @@ export function showLoading() {
   }, BOT_RESPONSE_TIMEOUT_MS);
 
   if (body.querySelector("#cw-loading")) {
-    if (sendBtn) sendBtn.disabled = true;
+    updateSendButton();
     return;
   }
 
@@ -503,7 +522,7 @@ export function showLoading() {
   body.appendChild(el);
   scrollToBottom();
 
-  if (sendBtn) sendBtn.disabled = true;
+  updateSendButton();
 }
 
 export function hideLoading() {

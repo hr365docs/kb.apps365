@@ -28,6 +28,45 @@ let connectionGeneration = 0;
 let directLineConversationClaimed = false;
 let replayGuardTimer = null;
 let storeGeneration = 0;
+// Stop button: the Direct Line id of the last question sent, and the questions the user stopped.
+// Bot replies carry replyToId = that question's id, so a reply to a stopped question that still
+// arrives (sent before the bot saw the Stop) is not shown.
+let lastUserActivityId = "";
+const stoppedReplyToIds = new Set();
+export const STOPPED_RESPONSE_TEXT = "You stopped this response.";
+
+function isReplyToStoppedQuestion(activity) {
+  return activity?.type === "message" &&
+    activity.from?.role !== "user" &&
+    !activity.channelData?.cwMessageId &&
+    !!activity.replyToId &&
+    stoppedReplyToIds.has(activity.replyToId);
+}
+
+/**
+ * The user pressed Stop: ignore any late reply to the question being answered, and record a
+ * "You stopped this response." note in the conversation (shown and saved like other messages).
+ */
+export function recordStoppedResponse() {
+  if (lastUserActivityId) stoppedReplyToIds.add(lastUserActivityId);
+  const conv = state.botConversation || state.currentConversation;
+  if (!conv) return;
+  if (conv.messages[conv.messages.length - 1]?.stopped) return;
+  const marker = {
+    id: `stopped-${crypto.randomUUID()}`,
+    type: "message",
+    text: STOPPED_RESPONSE_TEXT,
+    stopped: true,
+    attachments: [],
+    from: { id: "bot", name: "Copilot", role: "bot" },
+    timestamp: new Date().toISOString(),
+  };
+  conv.messages.push(marker);
+  conv.timestamp = Date.now();
+  if (conv === state.currentConversation) renderActivity(marker);
+  queueConversationSave(conv, true);
+  renderHistoryList(searchInput?.value || "");
+}
 
 function isDuplicateMessage(activity) {
   const conv = state.botConversation || state.currentConversation;
@@ -63,6 +102,20 @@ function createStore() {
     const viewingBot = !state.botConversation || state.botConversation === state.currentConversation;
     if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY" &&
         action.payload?.activity?.type === "event" && !viewingBot) return next(action);
+    if (!isReplay && action.type === "DIRECT_LINE/POST_ACTIVITY_FULFILLED" &&
+        action.payload?.activity?.type === "message" && action.payload.activity.id) {
+      lastUserActivityId = action.payload.activity.id;
+    }
+    if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY") {
+      const incoming = action.payload?.activity;
+      const fromUser = incoming?.from?.role === "user" ||
+        (incoming?.from?.role !== "bot" && !!incoming?.channelData?.cwMessageId);
+      if (incoming?.type === "message" && fromUser && incoming.id) {
+        lastUserActivityId = incoming.id;
+      }
+      // A reply to a question the user stopped: not shown, not saved, loading state untouched.
+      if (isReplyToStoppedQuestion(incoming)) return next(action);
+    }
     if (action.type === "DIRECT_LINE/INCOMING_ACTIVITY") {
       const activity = action.payload?.activity;
       if (
@@ -327,6 +380,7 @@ function resetDirectLineConversation() {
   webChatInitialized = false;
   webChatInitPromise = null;
   directLineConversationClaimed = false;
+  lastUserActivityId = "";
   state.store = null;
   try {
     previous?.end?.();

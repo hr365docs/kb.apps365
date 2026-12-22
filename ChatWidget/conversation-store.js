@@ -204,6 +204,7 @@ function sanitizeStoredMessages(rawMessages) {
         id: message.id || `msg-${index}`,
         type: "message",
         text,
+        ...(message.stopped === true ? { stopped: true } : {}),
         attachments,
         from: {
           id:
@@ -279,6 +280,8 @@ function serializeConversation(conv, { includeContentUrl = false } = {}) {
         id: message.id || "",
         role,
         content: message.text || "",
+        // "You stopped this response." note: shown as a note, not as an answer, when reloaded.
+        ...(message.stopped === true ? { stopped: true } : {}),
         ...(role === "agent" && message.from?.email
           ? { senderEmail: message.from.email }
           : {}),

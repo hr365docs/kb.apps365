@@ -6,12 +6,13 @@ import { composer, fileInput, filePreviews, input, sendBtn } from "./dom.js";
 import { extractEmailFromText, initializeUserIdentity } from "./identity.js";
 import { escapeHtml, formatFileSize, getFileExtension, showToast } from "./ui-utils.js";
 import { hideLoading } from "./messages.js";
-import { ensureWebChatInitialized, prepareBotConversation, restoreSession } from "./directline.js";
+import { ensureWebChatInitialized, prepareBotConversation, recordStoppedResponse, restoreSession } from "./directline.js";
 import { isViewingLiveChat } from "./session-continuity.js";
 import { getActiveLiveAgentEmailGate } from "./live-email-gate.js";
 import { appendLiveNotice, handleLiveAgentSend, isConversationClosed, restoreLiveAgentSession } from "./live-agent.js";
 import { getActivityMetadata } from "./client-metadata.js";
 import { isOtpPending, showOtpDialog } from "./otp-dialog.js";
+import { StopFilled, SendFilled } from "./icons.js";
 
 // Returns true when the message was handed to WebChat.
 export function sendMessage(text, additionalChannelData = {}) {
@@ -119,6 +120,31 @@ function renderFilePreviews() {
   });
 }
 
+// True while the AI bot is answering a question and that answer can be stopped. Not during a
+// live chat, the live-agent email check or a pending OTP: those are verification steps, not answers.
+export function canStopGeneration() {
+  return state.isWaitingForResponse &&
+    !!state.store &&
+    !isViewingLiveChat() &&
+    !getActiveLiveAgentEmailGate() &&
+    !isOtpPending(state.currentConversation?.conversationId);
+}
+
+// Stop button (the send button while the bot is answering). The bot aborts the answer and drops
+// anything it would still send; a "You stopped this response." note is shown and saved, and the
+// composer is free for the next question right away.
+export function stopGeneration() {
+  if (!canStopGeneration()) return;
+  state.store.dispatch({
+    type: "WEB_CHAT/SEND_EVENT",
+    payload: { name: "conversation/cancelGeneration", value: {} },
+  });
+  recordStoppedResponse();
+  hideLoading();
+  updateSendButton();
+  input?.focus();
+}
+
 export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
   // The live chat in this conversation has ended; it accepts no further messages.
   if (isConversationClosed()) {
@@ -185,7 +211,10 @@ export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
   }
   // ---- Direct Line (AI bot) path below: unchanged ----
   if (state.isWaitingForResponse) {
-    showToast("Please wait for the current response to finish.");
+    // Enter, a quick reply or ask() while the bot is answering: never stops the answer by itself.
+    showToast(canStopGeneration()
+      ? "Press Stop to end the current response, then send your question."
+      : "Please wait for the current response to finish.");
     return;
   }
   const text = input.value.trim();
@@ -266,11 +295,19 @@ export function autoResizeInput() {
 export function updateSendButton() {
   autoResizeInput();
   if (!sendBtn || !input) return;
-  const canSend =
+  const stopping = canStopGeneration();
+  const canSend = stopping || (
     !isConversationClosed() &&
     (!state.isReconnectingConversation || isViewingLiveChat()) &&
     !state.isWaitingForResponse &&
-    (input.value.trim().length > 0 || state.pendingFiles.length > 0);
+    (input.value.trim().length > 0 || state.pendingFiles.length > 0));
+  const icon = sendBtn.querySelector(".cw-fluent-icon");
+  if (icon) {
+    icon.innerHTML = stopping ? StopFilled : SendFilled;
+    icon.dataset.hydrated = "true"; // hydrateIcons must not put the send icon back over Stop
+  }
+  sendBtn.setAttribute("aria-label", stopping ? "Stop generating response" : "Send message");
+  sendBtn.title = stopping ? "Stop generating response" : "Send message";
   sendBtn.disabled = !canSend;
 }
 

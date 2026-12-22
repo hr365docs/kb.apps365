@@ -9,7 +9,7 @@ import { applyCachedBranding, branding, refreshBranding } from "./branding-ui.js
 import { showToast } from "./ui-utils.js";
 import { closeSidebar, closeWidget, onDragEnd, onDragMove, openSidebar, openWidget, renderHistoryList, toggleExpand, toggleSidebar, toggleWidget, updateSidebarToggleState } from "./shell.js";
 import { ensureWebChatInitialized, restoreSession, startNewConversation } from "./directline.js";
-import { addPendingFiles, handleAttachClick, handleSend, initComposerInput, updateSendButton } from "./composer.js";
+import { addPendingFiles, canStopGeneration, handleAttachClick, handleSend, initComposerInput, stopGeneration, updateSendButton } from "./composer.js";
 import { endLiveChatByUser, syncSharedLiveState } from "./live-agent.js";
 import { bootstrapSharedConversation, checkpointConversation, isViewingLiveChat, readWidgetView, saveDirectLineTransport, saveWidgetView } from "./session-continuity.js";
 import { installProductNavigation, isProductContentFrame } from "./product-navigation.js";
@@ -50,7 +50,9 @@ function main() {
   endLiveBtn?.addEventListener("click", endLiveChatByUser);
   sidebarToggleBtn?.addEventListener("click", toggleSidebar);
   sidebarBackdrop?.addEventListener("click", closeSidebar);
-  sendBtn?.addEventListener("click", handleSend);
+  // Only a click on the button can stop an answer (it shows Stop while the bot is answering);
+  // Enter and quick replies always go through handleSend.
+  sendBtn?.addEventListener("click", (event) => (canStopGeneration() ? stopGeneration() : handleSend(event)));
   attachBtn?.addEventListener("click", handleAttachClick);
   fileInput?.addEventListener("change", () => {
     if (fileInput.files?.length) addPendingFiles(fileInput.files);

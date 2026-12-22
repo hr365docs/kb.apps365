@@ -82,6 +82,12 @@ export const SendFilled = `
 </svg>
 `;
 
+export const StopFilled = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+  <rect x="6" y="6" width="12" height="12" rx="2" />
+</svg>
+`;
+
 export const CopyRegular = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16"
   fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -125,6 +131,7 @@ const ICON_MAP = {
   sparkle: SparkleRegular,
   attach: AttachRegular,
   send: SendFilled,
+  stop: StopFilled,
   copy: CopyRegular,
   edit: EditRegular,
   "thumb-like": ThumbLikeRegular,
