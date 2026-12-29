@@ -143,6 +143,18 @@ $(document).ready(function () {
         "<li data-nav-id='../General' title='Activity Configuration' class='sidelist'>" +
         "<a href='/online-timesheet-software/modern/admin/settings/timesheet-configuration/#activity-configuration'>Activity Configuration</a>" +
         "</li>" +
+        "<li data-nav-id='../General' title='Reports Configuration' class='sidelist'>" +
+        "<a href='/online-timesheet-software/modern/admin/settings/timesheet-configuration/#user-configuration'>Reports Configuration</a>" +
+        "</li>" +
+        "<li data-nav-id='../General' title='Weekly Timesheet View Preferences ' class='sidelist'>" +
+        "<a href='/online-timesheet-software/modern/admin/settings/timesheet-configuration/#weekly-timesheet-view-preferences'>Weekly Timesheet View Preferences </a>" +
+        "</li>" +
+        "<li data-nav-id='../General' title='Timesheet Comments Configuration' class='sidelist'>" +
+        "<a href='/online-timesheet-software/modern/admin/settings/timesheet-configuration/#timesheet-comments'>Timesheet Comments Configuration </a>" +
+        "</li>" +
+        "<li data-nav-id='../General' title='Timesheet Field Mandatory Configuration' class='sidelist'>" +
+        "<a href='/online-timesheet-software/modern/admin/settings/timesheet-configuration/#timesheet-field-mandatory'>Timesheet Field Mandatory Configuration </a>" +
+        "</li>" +
         "</ul>" +
         "</li>" +
 
@@ -199,9 +211,9 @@ $(document).ready(function () {
         "<li data-nav-id='../General' title='Timesheet Fields' class='sidelist'>" +
         "<a href='/online-timesheet-software/modern/admin/settings/features/#timesheet-fields'>Timesheet Fields</a>" +
         "</li>" +
-        "<li data-nav-id='../General' title='Timesheet Customization' class='sidelist'>" +
-        "<a href='/online-timesheet-software/modern/admin/settings/features/#timesheet-customization'>Timesheet Customization</a>" +
-        "</li>" +
+        // "<li data-nav-id='../General' title='Timesheet Customization' class='sidelist'>" +
+        // "<a href='/online-timesheet-software/modern/admin/settings/features/#timesheet-customization'>Timesheet Customization</a>" +
+        // "</li>" +
         "<li data-nav-id='../General' title='Invoice Module' class='sidelist'>" +
         "<a href='/online-timesheet-software/modern/admin/settings/features/#daily-weekly-hours'>Invoice Module</a>" +
         "</li>" +
