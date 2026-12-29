@@ -51,6 +51,8 @@ export function getActivityMetadata() {
     clientPersistsConversation: canUseRemotePersistence && Boolean(state.currentUserEmail),
     // Tells the bot this client verifies OTPs in a dialog.
     otpDialog: true,
+    // And asks for the work email there too.
+    emailDialog: true,
   };
 }
 

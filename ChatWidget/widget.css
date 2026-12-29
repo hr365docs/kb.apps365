@@ -627,6 +627,53 @@ html:has(.cw-widget.is-expanded:not([hidden])) body {
 .cw-sidebar-label::after {
     content: none;
 }
+.cw-sidebar-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    padding-right: 20px;
+}
+.cw-sidebar-label-row .cw-sidebar-label {
+    flex: 1;
+    min-width: 0; /* lets the label wrap */
+    margin: 0; /* resets the Bootstrap margin */
+    padding-right: 4px;
+}
+.cw-recent-new-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    margin: 0 0 4px; /* aligns with the label */
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--cw-primary);
+    cursor: pointer;
+    opacity: 0; /* shown on hover or focus */
+    transition: opacity 0.15s ease, background 0.15s ease;
+}
+.cw-sidebar-label-row:hover .cw-recent-new-btn,
+.cw-recent-new-btn:focus-visible {
+    opacity: 1;
+}
+/* Touch screens have no hover */
+@media (hover: none) {
+    .cw-recent-new-btn {
+        opacity: 1;
+    }
+}
+.cw-recent-new-btn:hover {
+    background: var(--cw-primary-fill-light);
+}
+.cw-recent-new-btn:focus-visible {
+    outline: 2px solid var(--cw-primary);
+    outline-offset: 1px;
+}
 .cw-history-list {
     list-style: none;
     overflow-y: auto;
@@ -1635,8 +1682,73 @@ button.cw-bot-file:disabled {
     overflow-wrap: anywhere;
     word-break: break-word;
 }
-.cw-composer.has-files .cw-composer-input {
-    padding: 15px 18px;
+/* With files: one box with files, text, then the attach and send buttons */
+.cw-widget .cw-composer.has-files {
+    position: relative;
+    flex-wrap: wrap;
+    padding: 12px;
+    border: 1px solid var(--cw-primary-border);
+    border-radius: 18px;
+    background: #fff;
+}
+/* Overrides the per-view gap set below */
+.cw-widget.is-expanded .cw-composer.has-files,
+.cw-widget:not(.is-expanded) .cw-composer.has-files {
+    gap: 0;
+}
+.cw-widget .cw-composer.has-files:focus-within {
+    border-color: var(--cw-primary);
+}
+.cw-widget .cw-composer.has-files .cw-composer-previews {
+    flex: 0 0 100%;
+    flex-wrap: nowrap; /* one row, scrolls sideways */
+    box-sizing: border-box;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 0 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: #cfd4dc transparent;
+}
+.cw-widget .cw-composer.has-files .cw-preview-card {
+    box-sizing: border-box;
+    width: 96px;
+    height: 68px;
+}
+.cw-widget .cw-composer.has-files .cw-composer-wrap,
+.cw-widget .cw-composer.has-files .cw-input-wrap {
+    position: static; /* attach button is positioned in the box */
+    flex: 0 0 100%;
+    width: 100%;
+}
+.cw-widget .cw-composer.has-files .cw-composer-input {
+    max-height: 96px; /* 4 lines, then scrolls */
+    margin-bottom: 6px;
+    padding: 14px 4px 2px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+.cw-widget .cw-composer.has-files .cw-composer-btn {
+    top: auto;
+    right: auto;
+    bottom: 12px;
+    left: 8px;
+    width: 32px;
+    height: 40px;
+    transform: none;
+}
+.cw-widget .cw-composer.has-files .cw-btn-send {
+    width: 40px;
+    height: 40px;
+    margin-left: auto;
+    border-radius: 10px;
+}
+@media (max-height: 600px) {
+    .cw-widget .cw-composer.has-files .cw-composer-input {
+        max-height: 76px;
+    }
 }
 .cw-composer-input::placeholder {
     color: var(--cw-text-muted);
@@ -1759,6 +1871,15 @@ button.cw-bot-file:disabled {
 .cw-widget.is-expanded .cw-sidebar-label {
     padding: 18px 24px 8px;
     font-size: 14px;
+}
+.cw-widget.is-expanded .cw-sidebar-label-row {
+    padding-right: 16px;
+}
+.cw-widget.is-expanded .cw-sidebar-label-row .cw-sidebar-label {
+    padding-right: 4px;
+}
+.cw-widget.is-expanded .cw-recent-new-btn {
+    margin: 10px 0 0;
 }
 .cw-widget.is-expanded .cw-history-list {
     padding: 5px 16px 24px;
@@ -1978,8 +2099,12 @@ button.cw-bot-file:disabled {
         --cw-content-max: min(96%, 100%);
         --cw-sidebar-w: min(300px, 88vw);
     }
+    /* Split screen: narrower chat list */
     .cw-widget.is-expanded .cw-shell {
-        grid-template-columns: min(300px, 88vw) minmax(0, 1fr);
+        grid-template-columns: clamp(200px, 36vw, 300px) minmax(0, 1fr);
+    }
+    .cw-widget.is-expanded .cw-sidebar {
+        width: 100%;
     }
     .cw-widget.is-expanded.sidebar-collapsed .cw-shell {
         grid-template-columns: 0 minmax(0, 1fr);
@@ -2082,17 +2207,21 @@ button.cw-bot-file:disabled {
 /* Conversation rating card */
 /* .cw-rating-card { margin: 0 0 20px; padding: 14px 16px; border: 1px solid #dfe6f1; border-radius: 18px; background: #fff; text-align: center; } */
 .cw-rating-card {
-    margin: 0 0 20px;
-    padding: 14px 16px;
+    margin: 0 auto 20px; /* Firefox ignores justify-self here */
     border: 1px solid #dfe6f1;
     border-radius: 18px;
     background: #fff;
     text-align: center;
     width: max-content;
+    max-width: 100%;
     padding: 6px 50px;
     align-items: center;
     display: grid;
-    justify-self: center;
+}
+@media (max-width: 480px) {
+    .cw-rating-card {
+        padding: 6px 16px;
+    }
 }
 /* OTP verification dialog, centred inside the chat area. */
 .cw-chat-column {
@@ -2156,6 +2285,11 @@ button.cw-bot-file:disabled {
     font-size: 18px;
     letter-spacing: .4em;
     text-align: center;
+}
+.cw-otp-dialog input[type="email"] {
+    font-size: 15px;
+    letter-spacing: normal;
+    text-align: left;
 }
 .cw-otp-dialog input:focus {
     outline: none;
@@ -2302,7 +2436,8 @@ button.cw-bot-file:disabled {
     padding: 6px 0;
 }
  
-@media (max-width: 768px) {
+/* Phones only: on wider screens the maximize button must stay */
+@media (max-width: 480px) {
   #cw-expand-btn {
     display: none;
   }
@@ -2339,6 +2474,54 @@ button.cw-bot-file:disabled {
 .cw-closed-conversation button:focus-visible {
     outline: 2px solid var(--cw-primary);
     outline-offset: 2px;
+}
+/* Editing a sent message */
+.cw-edit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 10px;
+  background: var(--cw-primary-fill-light);
+  color: #1e293b;
+  font-size: 13px;
+  line-height: 18px;
+}
+.cw-edit-bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cw-edit-bar .cw-fluent-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--cw-primary);
+}
+.cw-edit-bar-cancel {
+  flex: none;
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cw-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cw-edit-bar-cancel:hover {
+  background: rgba(122, 46, 230, 0.08);
+}
+.cw-edit-bar-cancel:focus-visible {
+  outline: 2px solid var(--cw-primary);
+  outline-offset: 1px;
+}
+/* The "Verify email" bar replaces the composer */
+.cw-composer.is-verification-locked {
+    display: none !important;
 }
 .cw-composer.is-conversation-closed .cw-composer-input {
     cursor: not-allowed;

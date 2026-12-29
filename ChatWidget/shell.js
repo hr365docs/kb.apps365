@@ -82,7 +82,7 @@ export function renderHistoryList(filterText = "") {
         <div class="cw-history-title">${escapeHtml(conv.title || "New chat")}</div>
         <div class="cw-history-meta">
           <span class="cw-history-preview">${escapeHtml(conv.preview || "")}</span>
-          <span class="cw-history-date">${formatDate(conv.timestamp)}</span>
+          <span class="cw-history-date">${formatDate(conv.timestamp, { timeForToday: true })}</span>
         </div>
       `;
 

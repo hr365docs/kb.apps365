@@ -112,6 +112,14 @@ function loadBlobUrl(conversationId, liveAttachmentId) {
   return promise;
 }
 
+// Gets a sent message's file so it can be edited and sent again.
+export async function loadAttachmentFile(conversationId, att) {
+  const url = att.liveAttachmentId ? await loadBlobUrl(conversationId, att.liveAttachmentId) : att.contentUrl;
+  if (!String(url || "").startsWith("blob:")) throw new Error("This attachment was not saved");
+  const blob = await (await fetch(url)).blob();
+  return new File([blob], att.name || "file", { type: att.contentType || blob.type });
+}
+
 // Fills every live-image placeholder under root. Failures leave a file-name card.
 export function hydrateLiveAttachments(root, conversationId = state.currentConversation?.conversationId) {
   if (!root) return;

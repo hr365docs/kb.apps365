@@ -1,9 +1,15 @@
-// OTP verification dialog. Codes travel as Direct Line events, never as chat messages.
+// Email verification dialog: work email, then code. Sent as Direct Line events, not chat messages.
 import { state } from "./state.js";
-import { widget, input } from "./dom.js";
+import { composer, widget, input } from "./dom.js";
+import { extractEmailFromText, normalizeEmail } from "./identity.js";
 import { getActiveLiveAgentEmailGate } from "./live-email-gate.js";
+import { checkpointConversation, isViewingLiveChat } from "./session-continuity.js";
+import { cancelEdit } from "./composer.js";
 
+// conversationId -> { step: "email" | "code", email, liveAgent }
 const pending = new Map();
+// False for an older bot: the email is then typed in the chat.
+let emailStepSupported = false;
 const requests = new Map();
 const checkedConnections = new WeakMap();
 let dialog;
@@ -22,13 +28,57 @@ export function closeOtpDialog() {
 }
 export function isOtpPending(conversationId) { return pending.has(conversationId); }
 
-function request(conv, operation, code) {
+// While verification is pending, a bar that reopens the dialog replaces the composer.
+export function syncVerificationLock() {
+  if (!composer) return;
+  const conv = state.currentConversation;
+  const info = conv && !isViewingLiveChat() && conv.liveAgent?.status !== "closed"
+    ? pending.get(conv.conversationId) : null;
+  composer.classList.toggle("is-verification-locked", !!info);
+  let bar = document.getElementById("cw-verification-lock");
+  if (!info) { bar?.remove(); return; }
+  cancelEdit();
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "cw-verification-lock";
+    bar.className = "cw-closed-conversation cw-verification-lock";
+    bar.setAttribute("role", "status");
+    bar.append(document.createElement("span"), document.createElement("button"));
+    bar.lastElementChild.type = "button";
+    bar.lastElementChild.addEventListener("click", () => showOtpDialog());
+    composer.insertAdjacentElement("beforebegin", bar);
+  }
+  bar.firstElementChild.textContent = info.liveAgent
+    ? "Verify your email to connect with a live agent."
+    : "Verify your email to continue.";
+  bar.lastElementChild.textContent = info.step === "code" ? "Enter code" : "Verify email";
+}
+
+// Email confirmed, possibly in another tab.
+export function clearVerification(conversationId = state.directLine?.conversationId) {
+  if (!pending.delete(conversationId) || state.currentConversation?.conversationId !== conversationId) return;
+  syncVerificationLock();
+  if (activeId === conversationId && dialog?.dataset.verified !== "true") closeOtpDialog();
+}
+
+// Live agent needs an email. Returns false if the bot can only take it in the chat.
+export function requestEmailInDialog(conversationId, botSupportsIt) {
+  if (botSupportsIt) emailStepSupported = true;
+  if (!emailStepSupported || state.currentConversation?.conversationId !== conversationId) return false;
+  pending.set(conversationId, { step: "email", email: "", liveAgent: true });
+  void checkpointConversation(); // keep the request after a refresh
+  syncVerificationLock();
+  showOtpDialog();
+  return true;
+}
+
+function request(conv, operation, payload) {
   const connection = state.directLine;
   if (!conv?.conversationId || connection?.conversationId !== conv.conversationId) {
     return Promise.reject(new Error("This chat is reconnecting. Please try again."));
   }
   const requestId = crypto.randomUUID();
-  const names = { status: "conversation/otpStatus", verify: "conversation/otpSubmit", resend: "conversation/otpResend", changeEmail: "conversation/otpChangeEmail" };
+  const names = { status: "conversation/otpStatus", submitEmail: "conversation/otpSubmitEmail", verify: "conversation/otpSubmit", resend: "conversation/otpResend", changeEmail: "conversation/otpChangeEmail" };
   return new Promise((resolve, reject) => {
     const finish = (error, result) => {
       const entry = requests.get(requestId);
@@ -45,8 +95,11 @@ function request(conv, operation, code) {
       // Posted directly so the code never enters the chat transcript.
       connection.postActivity({
         type: "event", name: names[operation], from: { id: state.userId },
-        value: { requestId, ...(operation === "verify" ? { code } : {}) },
-        channelData: { clientPersistsConversation: true, sensitive: true, excludeFromTranscript: true },
+        value: { requestId, ...payload },
+        channelData: {
+          clientPersistsConversation: true, sensitive: true, excludeFromTranscript: true, emailDialog: true,
+          ...(getActiveLiveAgentEmailGate() ? { liveAgentEmailGate: true } : {}),
+        },
       }).subscribe({ error: () => finish(new Error("Could not submit verification. Please try again.")) });
     } catch { finish(new Error("Could not submit verification. Please try again.")); }
   });
@@ -73,10 +126,26 @@ export function handleOtpEvent(activity, conversationId) {
 
 export function handleOtpState(value, conversationId = state.directLine?.conversationId) {
   if (!conversationId || typeof value?.pending !== "boolean") return;
-  if (value.pending) pending.set(conversationId, { email: value.email || "" });
-  else pending.delete(conversationId);
-  if (state.currentConversation?.conversationId !== conversationId) return;
-  if (!value.pending) {
+  if (typeof value.emailRequired === "boolean") emailStepSupported = true;
+  const isCurrent = state.currentConversation?.conversationId === conversationId;
+  const gate = isCurrent ? getActiveLiveAgentEmailGate() : null;
+  const liveAgent = value.gate === "live_agent" || !!gate;
+  if (value.pending) pending.set(conversationId, { step: "code", email: value.email || "", liveAgent });
+  else if (value.emailRequired) pending.set(conversationId, { step: "email", email: "", liveAgent });
+  // The bot does not know this request until it gets the email, so keep the step here.
+  else if (emailStepSupported && gate?.step === "email" && value.result !== "valid") {
+    pending.set(conversationId, { step: "email", email: "", liveAgent: true });
+  } else pending.delete(conversationId);
+  if (!isCurrent) return;
+  const info = pending.get(conversationId);
+  if (info && emailStepSupported) {
+    const step = info.step === "code" ? "verifying" : "email";
+    if (gate) gate.step = step;
+    // Restore a live-agent request that still needs its email; ignore replayed events.
+    else if (value.gate === "live_agent" && value.requestId) state.liveAgentEmailGate = { conversationId, step };
+  }
+  syncVerificationLock();
+  if (!info) {
     if (activeId !== conversationId) return;
     // Show success briefly, then close.
     if (value.result === "valid" && dialog?.open) {
@@ -99,7 +168,12 @@ export function showOtpDialog() {
   if (!info || !widget) return;
   // Clear a code typed into the chat input by mistake.
   if (/^\d{6}$/.test(input?.value?.trim() || "")) input.value = "";
-  if (dialog && activeId === conv.conversationId) { if (!dialog.open) openCard(dialog); return; }
+  if (dialog && activeId === conv.conversationId) {
+    if (dialog.dataset.step !== info.step || dialog.dataset.email !== info.email) renderStep(dialog, conv, info);
+    else if (dialog.open) return;
+    openCard(dialog);
+    return;
+  }
   closeOtpDialog();
   activeId = conv.conversationId;
   const card = document.createElement("dialog");
@@ -107,6 +181,76 @@ export function showOtpDialog() {
   card.className = "cw-otp-dialog";
   card.setAttribute("aria-labelledby", "cw-otp-title");
   card.setAttribute("aria-modal", "true");
+  const dismiss = () => dismissCard(card);
+  card.addEventListener("cancel", dismiss);
+  // Escape closes only the dialog, not the widget.
+  card.addEventListener("keydown", event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dismiss(); } });
+  renderStep(card, conv, info);
+  (widget.querySelector(".cw-chat-column") || widget).appendChild(card);
+  openCard(card);
+}
+
+function dismissCard(card) {
+  if (card.dataset.step === "code") card.querySelector("input").value = "";
+  if (card.open) card.close();
+  document.querySelector("#cw-verification-lock button")?.focus();
+}
+
+const setStatus = (card, text) => { card.querySelector('[role="status"]').textContent = text; };
+const setBusy = (card, value) => {
+  card.dataset.busy = value ? "true" : "";
+  for (const button of card.querySelectorAll("button:not([data-action=close])")) button.disabled = value;
+};
+
+function renderStep(card, conv, info) {
+  card.dataset.step = info.step;
+  card.dataset.email = info.email;
+  card.dataset.busy = "";
+  if (info.step === "email") renderEmailStep(card, conv, info);
+  else renderCodeStep(card, conv, info);
+  card.querySelector('[data-action="close"]').addEventListener("click", () => dismissCard(card));
+}
+
+function renderEmailStep(card, conv, info) {
+  card.innerHTML = `<form novalidate><h3 id="cw-otp-title">Verify your email</h3>
+    <p class="cw-otp-description"></p>
+    <label>Work email<input name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@company.com" required></label>
+    <p role="status" aria-live="polite"></p>
+    <div class="cw-otp-actions"><button type="submit">Send code</button><button type="button" data-action="close">Close</button></div></form>`;
+  card.querySelector(".cw-otp-description").textContent = info.liveAgent
+    ? "To connect you with a live agent, we first need to verify your work email. We'll send a six-digit code to it."
+    : "To keep your information secure, please verify your work email to continue. We'll send a six-digit code to it.";
+  const field = card.querySelector("input");
+  field.value = state.currentUserEmail || "";
+  card.querySelector("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (card.dataset.busy) return;
+    const typed = normalizeEmail(field.value);
+    if (!typed || extractEmailFromText(typed) !== typed) {
+      setStatus(card, "Please enter a valid email address.");
+      field.focus();
+      return;
+    }
+    setBusy(card, true);
+    setStatus(card, "Sending your code...");
+    try {
+      const result = await request(conv, "submitEmail", { email: typed });
+      // handleOtpState already shows the next step.
+      if (result.result === "code_sent") {
+        if (!result.sent) setStatus(card, `A code was already sent. Check your inbox, or wait ${result.cooldownSeconds || 30} seconds to request a new one.`);
+      } else if (result.result !== "valid") {
+        setStatus(card, ({
+          invalid_email: "Please enter a valid email address.",
+          bad_domain: "That email address can't receive mail. Please check the spelling.",
+          not_found: "Verification could not start. Please close this and try again.",
+        })[result.result] || "We couldn't send a code right now. Please try again shortly.");
+      }
+    } catch (error) { setStatus(card, error.message || "Verification is unavailable. Please retry."); }
+    finally { if (card.dataset.verified !== "true") setBusy(card, false); }
+  });
+}
+
+function renderCodeStep(card, conv, info) {
   card.innerHTML = `<form><h3 id="cw-otp-title">Verify your email</h3>
     <p class="cw-otp-description"></p>
     <label>Verification code<input name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
@@ -114,50 +258,47 @@ export function showOtpDialog() {
     <div class="cw-otp-actions"><button type="submit">Verify</button><button type="button" data-action="resend">Resend code</button><button type="button" data-action="change-email">Use a different email</button><button type="button" data-action="close">Close</button></div></form>`;
   card.querySelector(".cw-otp-description").textContent = `Enter the six-digit code sent to ${info.email || "your email"}. `;
   const field = card.querySelector("input");
-  const status = card.querySelector('[role="status"]');
-  let busy = false;
-  const setBusy = value => { busy = value; for (const button of card.querySelectorAll("button:not([data-action=close])")) button.disabled = value; };
-  const dismiss = () => { field.value = ""; if (card.open) card.close(); };
-  card.querySelector('[data-action="close"]').addEventListener("click", dismiss);
-  card.addEventListener("cancel", dismiss);
-  // Close on Escape without closing the widget.
-  card.addEventListener("keydown", event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); dismiss(); } });
   card.querySelector("form").addEventListener("submit", async event => {
     event.preventDefault();
-    if (busy || !/^\d{6}$/.test(field.value.trim())) return;
+    if (card.dataset.busy || !/^\d{6}$/.test(field.value.trim())) return;
     const code = field.value.trim();
     field.value = "";
-    setBusy(true);
-    status.textContent = "Checking your code...";
+    setBusy(card, true);
+    setStatus(card, "Checking your code...");
     try {
-      const result = await request(conv, "verify", code);
+      const result = await request(conv, "verify", { code });
       // Success is handled by handleOtpState.
       if (result.result === "valid" && result.pending === false) return;
-      if (!result.pending) handleOtpState(result, conv.conversationId);
-      else status.textContent = ({ invalid: "That code is incorrect. Please try again.", expired: "That code expired. Request a new code.", locked: "Too many incorrect attempts. Request a new code.", not_found: "Request a new code to continue." })[result.result] || "Verification could not finish. Please retry.";
-    } catch (error) { status.textContent = error.message || "Verification is unavailable. Please retry."; }
-    finally { if (card.dataset.verified !== "true") setBusy(false); }
+      if (!result.pending) {
+        handleOtpState(result, conv.conversationId);
+        if (result.emailRequired) setStatus(card, result.result === "error"
+          ? "We couldn't check that email right now. Please try again."
+          : "That code is no longer valid. Please enter your email again.");
+      } else setStatus(card, ({ invalid: "That code is incorrect. Please try again.", expired: "That code expired. Request a new code.", locked: "Too many incorrect attempts. Request a new code.", not_found: "Request a new code to continue." })[result.result] || "Verification could not finish. Please retry.");
+    } catch (error) { setStatus(card, error.message || "Verification is unavailable. Please retry."); }
+    finally { if (card.dataset.verified !== "true") setBusy(card, false); }
   });
   card.querySelector('[data-action="resend"]').addEventListener("click", async () => {
-    if (busy) return;
+    if (card.dataset.busy) return;
     field.value = "";
-    setBusy(true);
+    setBusy(card, true);
     try {
       const result = await request(conv, "resend");
       if (!result.pending) handleOtpState(result, conv.conversationId);
-      else if (result.result === "error") status.textContent = "Could not resend the code. Please try again.";
-      else status.textContent = result.sent ? "A new code was sent. It expires in five minutes." : `Please wait ${result.cooldownSeconds || 30} seconds before requesting another code.`;
-    } catch (error) { status.textContent = error.message || "Could not resend. Please retry."; }
-    finally { setBusy(false); }
+      else if (result.result === "error") setStatus(card, "Could not resend the code. Please try again.");
+      else setStatus(card, result.sent ? "A new code was sent. It expires in five minutes." : `Please wait ${result.cooldownSeconds || 30} seconds before requesting another code.`);
+    } catch (error) { setStatus(card, error.message || "Could not resend. Please retry."); }
+    finally { setBusy(card, false); }
   });
-  // Cancel this code; the bot asks for a new email in the chat.
+  // Back to the email step; an older bot asks in the chat.
   card.querySelector('[data-action="change-email"]').addEventListener("click", async () => {
-    if (busy) return;
+    if (card.dataset.busy) return;
     field.value = "";
-    setBusy(true);
+    setBusy(card, true);
     try {
       const result = await request(conv, "changeEmail");
-      if (result.pending) { status.textContent = "Could not change the email. Please try again."; return; }
+      if (result.pending) { setStatus(card, "Could not change the email. Please try again."); return; }
+      if (result.emailRequired) return;
       const gate = getActiveLiveAgentEmailGate();
       if (gate) {
         gate.step = "email";
@@ -165,16 +306,14 @@ export function showOtpDialog() {
       }
       handleOtpState(result, conv.conversationId);
       input?.focus();
-    } catch (error) { status.textContent = error.message || "Could not change the email. Please retry."; }
-    finally { setBusy(false); }
+    } catch (error) { setStatus(card, error.message || "Could not change the email. Please retry."); }
+    finally { setBusy(card, false); }
   });
-  (widget.querySelector(".cw-chat-column") || widget).appendChild(card);
-  openCard(card);
 }
 
 // show() instead of showModal() keeps the dialog inside the chat area.
 function openCard(card) {
-  card.show();
+  if (!card.open) card.show();
   card.querySelector("input")?.focus();
 }
 

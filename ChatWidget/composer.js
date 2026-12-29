@@ -4,7 +4,7 @@ import { MAX_FILE_SIZE, VERIFYING_INPUT_PLACEHOLDER } from "./config.js";
 import { state } from "./state.js";
 import { composer, fileInput, filePreviews, input, sendBtn } from "./dom.js";
 import { extractEmailFromText, initializeUserIdentity } from "./identity.js";
-import { escapeHtml, formatFileSize, getFileExtension, showToast } from "./ui-utils.js";
+import { blockedByOffline, escapeHtml, fluentIconHtml, formatFileSize, getFileExtension, showToast } from "./ui-utils.js";
 import { hideLoading } from "./messages.js";
 import { ensureWebChatInitialized, prepareBotConversation, recordStoppedResponse, restoreSession } from "./directline.js";
 import { isViewingLiveChat } from "./session-continuity.js";
@@ -12,7 +12,7 @@ import { getActiveLiveAgentEmailGate } from "./live-email-gate.js";
 import { appendLiveNotice, handleLiveAgentSend, isConversationClosed, restoreLiveAgentSession } from "./live-agent.js";
 import { getActivityMetadata } from "./client-metadata.js";
 import { isOtpPending, showOtpDialog } from "./otp-dialog.js";
-import { StopFilled, SendFilled } from "./icons.js";
+import { StopFilled, SendFilled, hydrateIcons } from "./icons.js";
 
 // Returns true when the message was handed to WebChat.
 export function sendMessage(text, additionalChannelData = {}) {
@@ -33,7 +33,7 @@ export function sendMessage(text, additionalChannelData = {}) {
   return true;
 }
 
-export function addPendingFiles(fileList) {
+export function addPendingFiles(fileList, { fromEdit = false } = {}) {
   if (!fileList?.length) return;
 
   Array.from(fileList).forEach((file) => {
@@ -49,11 +49,13 @@ export function addPendingFiles(fileList) {
       id: "pf-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
       file,
       previewUrl: isImage ? URL.createObjectURL(file) : null,
+      fromEdit,
     });
   });
 
   if (fileInput) fileInput.value = "";
   renderFilePreviews();
+  if (filePreviews) filePreviews.scrollLeft = filePreviews.scrollWidth;
   updateSendButton();
   input?.focus();
 }
@@ -64,6 +66,56 @@ function removePendingFile(id) {
   state.pendingFiles = state.pendingFiles.filter((f) => f.id !== id);
   renderFilePreviews();
   updateSendButton();
+}
+
+// Replaces the edited message's files; files the user added stay.
+function setEditedFiles(files) {
+  state.pendingFiles.filter((item) => item.fromEdit).forEach((item) => removePendingFile(item.id));
+  addPendingFiles(files, { fromEdit: true });
+}
+
+function showEditBar() {
+  if (!composer || document.getElementById("cw-edit-bar")) return;
+  const bar = document.createElement("div");
+  bar.id = "cw-edit-bar";
+  bar.className = "cw-edit-bar";
+  bar.innerHTML = `
+      <span class="cw-edit-bar-label" role="status">${fluentIconHtml("edit")}Editing message</span>
+      <button type="button" class="cw-edit-bar-cancel" title="Cancel editing (Esc)">Cancel</button>
+    `;
+  bar.querySelector("button").addEventListener("click", () => cancelEdit({ focus: true }));
+  hydrateIcons(bar);
+  composer.insertAdjacentElement("beforebegin", bar);
+}
+
+// Edit: loads a sent message's text and files into the composer.
+export function beginEdit(text, files) {
+  if (!input) return;
+  // Editing a second message keeps the first draft.
+  state.messageEdit = state.messageEdit || { draft: input.value };
+  input.value = text;
+  setEditedFiles(files);
+  showEditBar();
+  input.focus();
+  updateSendButton();
+}
+
+// Ends editing and leaves the composer as it is.
+export function finishEdit() {
+  state.messageEdit = null;
+  document.getElementById("cw-edit-bar")?.remove();
+}
+
+// Ends editing and restores the draft. Returns false if nothing was being edited.
+export function cancelEdit({ focus = false } = {}) {
+  if (!state.messageEdit) return false;
+  const { draft } = state.messageEdit;
+  finishEdit();
+  setEditedFiles([]);
+  input.value = draft;
+  updateSendButton();
+  if (focus) input.focus();
+  return true;
 }
 
 export function clearPendingFiles() {
@@ -155,6 +207,8 @@ export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
     showOtpDialog();
     return;
   }
+  // Offline: keep the text and files so the user can retry.
+  if (blockedByOffline()) return;
   await restoreSession();
   if (isViewingLiveChat() && !state.liveAgentActive) {
     if (!state.liveSession && state.currentConversation) await restoreLiveAgentSession(state.currentConversation);
@@ -199,6 +253,7 @@ export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
 
     emailGate.step = "verifying";
     input.value = "";
+    finishEdit();
     input.placeholder = VERIFYING_INPUT_PLACEHOLDER;
     // handleNewMessage picks the email up from the outgoing message.
     if (!state.currentConversation) {
@@ -217,21 +272,28 @@ export async function handleSend(source = FLOATING_WIDGET_SOURCE) {
       : "Please wait for the current response to finish.");
     return;
   }
-  const text = input.value.trim();
-  const filesToSend = [...state.pendingFiles];
-  if (!text && !filesToSend.length) return;
+  if (!input.value.trim() && !state.pendingFiles.length) return;
 
   try {
     await initializeUserIdentity();
     if (!await prepareBotConversation()) return;
     if (isOtpPending(state.currentConversation?.conversationId)) { showOtpDialog(); return; }
   } catch {
-    showToast("Chat is still loading. Please try again.");
+    if (!blockedByOffline()) showToast("Chat is still loading. Please try again.");
     return;
   }
+  // The connection may have dropped during the wait above.
+  if (blockedByOffline()) return;
+  // Another message was sent meanwhile: keep the typed text.
+  if (state.isWaitingForResponse) return;
+  // Read the input only now, so a double click sends it once.
+  const text = input.value.trim();
+  const filesToSend = [...state.pendingFiles];
+  if (!text && !filesToSend.length) return;
 
   input.value = "";
   clearPendingFiles();
+  finishEdit();
   if (!state.currentConversation) {
     state.nextConversationSource = normalizeConversationSource(source);
   }

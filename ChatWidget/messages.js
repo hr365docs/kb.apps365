@@ -5,13 +5,14 @@ import { state } from "./state.js";
 import { attachBtn, body, composer, input, sendBtn } from "./dom.js";
 import { queueConversationSave } from "./conversation-store.js";
 import { syncBrandLogos, updateEmptyStateGreeting } from "./branding-ui.js";
-import { clearMessages, escapeHtml, fluentIconHtml, renderChatAttachmentCard, renderMarkdown, scrollToBottom, scrollToMessageStart, showToast } from "./ui-utils.js";
+import { blockedByOffline, clearMessages, escapeHtml, fluentIconHtml, renderChatAttachmentCard, renderMarkdown, scrollToBottom, scrollToMessageStart, showToast } from "./ui-utils.js";
 import { ensureWebChatInitialized, waitForWebChatReady } from "./directline.js";
-import { hydrateLiveAttachments } from "./live-attachments.js";
-import { canStopGeneration, sendMessage, updateSendButton } from "./composer.js";
+import { hydrateLiveAttachments, loadAttachmentFile } from "./live-attachments.js";
+import { beginEdit, canStopGeneration, sendMessage, updateSendButton } from "./composer.js";
 
 const feedbackCache = {};
 let responseTimeoutTimer = null;
+let editClicks = 0;
 
 function bindSupportSelectButtons(container) {
   const techBtn = container.querySelector('[data-support="technical"]');
@@ -37,7 +38,7 @@ function bindSupportSelectButtons(container) {
   }
 
   async function sendSupportSelection(button, supportType, label) {
-    if (submitted) return;
+    if (submitted || state.isWaitingForResponse || blockedByOffline()) return;
     submitted = true;
     selectSupportButton(button);
     setSupportButtonsDisabled(true);
@@ -76,7 +77,7 @@ function bindSupportSelectButtons(container) {
     } catch {
       if (abandoned()) return;
       undo();
-      showToast("Chat is still loading. Please try again.");
+      if (!blockedByOffline()) showToast("Chat is still loading. Please try again.");
       return;
     }
     if (abandoned()) return;
@@ -178,6 +179,27 @@ function bindCopyButton(btn, value) {
   });
 }
 
+// Loads the message's text and files into the composer.
+async function editMessage(container, editBtn, text, attachments) {
+  const locked = () => !input || input.disabled || composer?.classList.contains("is-verification-locked");
+  if (locked() || !text?.trim()) return;
+  const click = ++editClicks;
+  let files = [];
+  if (attachments?.length) {
+    const conversationId = state.currentConversation?.conversationId;
+    editBtn.disabled = true;
+    const loaded = await Promise.allSettled(attachments.map((att) => loadAttachmentFile(conversationId, att)));
+    editBtn.disabled = false;
+    // The chat or the edited message changed while loading.
+    if (!container.isConnected || click !== editClicks || locked()) return;
+    files = loaded.filter((result) => result.status === "fulfilled").map((result) => result.value);
+    if (files.length < attachments.length) {
+      showToast("Some attachments could not be loaded. Please attach them again.");
+    }
+  }
+  beginEdit(text.trim(), files);
+}
+
 function bindUserMessageActions(container, text, attachments, includeEdit) {
   const copyBtn = container.querySelector(
     '.cw-user-actions [data-action="copy"]',
@@ -190,12 +212,7 @@ function bindUserMessageActions(container, text, attachments, includeEdit) {
   bindCopyButton(copyBtn, copyValue);
 
   if (includeEdit && editBtn) {
-    editBtn.addEventListener("click", () => {
-      if (!input || !text?.trim()) return;
-      input.value = text.trim();
-      input.focus();
-      updateSendButton();
-    });
+    editBtn.addEventListener("click", () => void editMessage(container, editBtn, text, attachments));
   }
 }
 
@@ -307,7 +324,7 @@ export function appendUserMessage(activity) {
     typeof activity === "string" ? [] : activity.attachments || [];
   const hasText = Boolean(text && text.trim());
   const hasAttachments = attachments.length > 0;
-  const includeEdit = hasText && !hasAttachments;
+  const includeEdit = hasText;
   const isLiveCustomerMessage =
     typeof activity === "object" &&
     activity !== null &&
@@ -486,8 +503,18 @@ export function renderActivity(activity) {
   }
 }
 
-export function showLoading() {
+// Support type is locked while the bot answers; submitted cards keep their state.
+function syncSupportButtons() {
+  body.querySelectorAll(".cw-support-select:not(.is-submitted) .cw-support-select-btn").forEach((button) => {
+    button.disabled = state.isWaitingForResponse;
+  });
+}
+
+// `deadline` is set when returning to a chat that is still waiting for its answer.
+export function showLoading({ deadline = Date.now() + BOT_RESPONSE_TIMEOUT_MS } = {}) {
   state.isWaitingForResponse = true;
+  state.responseDeadline = deadline;
+  syncSupportButtons();
   // While an answer can be stopped the user may already type the next question; otherwise
   // (email check, OTP) the composer stays locked until the bot replies, as before.
   const stoppable = canStopGeneration();
@@ -501,7 +528,7 @@ export function showLoading() {
     showToast(
       "The assistant is taking longer than expected. Please try again.",
     );
-  }, BOT_RESPONSE_TIMEOUT_MS);
+  }, Math.max(0, deadline - Date.now()));
 
   if (body.querySelector("#cw-loading")) {
     updateSendButton();
@@ -529,6 +556,7 @@ export function hideLoading() {
   clearTimeout(responseTimeoutTimer);
   body.querySelector("#cw-loading")?.remove();
   state.isWaitingForResponse = false;
+  syncSupportButtons();
   // A completed bot response must not unlock a conversation that the live-chat
   // lifecycle has already closed. syncClosedConversationLock owns this class.
   const conversationClosed = composer?.classList.contains("is-conversation-closed") || false;

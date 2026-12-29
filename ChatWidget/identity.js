@@ -35,6 +35,11 @@ export function initializeUserIdentity() {
   return identityInitialization;
 }
 
+export function hasStoredUserEmail() {
+  try { return !!localStorage.getItem(USER_EMAIL_STORAGE_KEY); }
+  catch { return false; }
+}
+
 export function setStoredUserEmail(email) {
   const normalized = normalizeEmail(email);
   const version = ++emailWriteVersion;

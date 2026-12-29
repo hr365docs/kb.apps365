@@ -4,12 +4,12 @@
 import { hydrateIcons } from "./icons.js";
 import { KB_SITE_SEARCH_SOURCE, normalizeConversationSource } from "./conversation-persistence.mjs";
 import { state } from "./state.js";
-import { attachBtn, endLiveBtn, expandBtn, fab, fileInput, header, input, newChatBtn, quickReplyBtns, searchInput, sendBtn, sidebarBackdrop, sidebarNewChatBtn, sidebarToggleBtn, widget } from "./dom.js";
+import { attachBtn, endLiveBtn, expandBtn, fab, fileInput, header, input, newChatBtn, quickReplyBtns, recentNewChatBtn, searchInput, sendBtn, sidebarBackdrop, sidebarNewChatBtn, sidebarToggleBtn, widget } from "./dom.js";
 import { applyCachedBranding, branding, refreshBranding } from "./branding-ui.js";
-import { showToast } from "./ui-utils.js";
+import { blockedByOffline, showToast } from "./ui-utils.js";
 import { closeSidebar, closeWidget, onDragEnd, onDragMove, openSidebar, openWidget, renderHistoryList, toggleExpand, toggleSidebar, toggleWidget, updateSidebarToggleState } from "./shell.js";
-import { ensureWebChatInitialized, restoreSession, startNewConversation } from "./directline.js";
-import { addPendingFiles, canStopGeneration, handleAttachClick, handleSend, initComposerInput, stopGeneration, updateSendButton } from "./composer.js";
+import { ensureWebChatInitialized, restoreSession, savePendingReplies, startNewConversation } from "./directline.js";
+import { addPendingFiles, cancelEdit, canStopGeneration, handleAttachClick, handleSend, initComposerInput, stopGeneration, updateSendButton } from "./composer.js";
 import { endLiveChatByUser, syncSharedLiveState } from "./live-agent.js";
 import { bootstrapSharedConversation, checkpointConversation, isViewingLiveChat, readWidgetView, saveDirectLineTransport, saveWidgetView } from "./session-continuity.js";
 import { installProductNavigation, isProductContentFrame } from "./product-navigation.js";
@@ -58,7 +58,7 @@ function main() {
     if (fileInput.files?.length) addPendingFiles(fileInput.files);
   });
   newChatBtn?.addEventListener("click", () => closeWidget());
-  sidebarNewChatBtn?.addEventListener("click", async () => {
+  const startNewChatFromSidebar = async () => {
     await restoreSession();
     startNewConversation();
 
@@ -67,7 +67,9 @@ function main() {
     } else {
       closeSidebar();
     }
-  });
+  };
+  sidebarNewChatBtn?.addEventListener("click", startNewChatFromSidebar);
+  recentNewChatBtn?.addEventListener("click", startNewChatFromSidebar);
 
   searchInput?.addEventListener("input", () =>
     renderHistoryList(searchInput.value),
@@ -113,6 +115,7 @@ function main() {
         showToast("Chat is still loading. Please try again.");
         return;
       }
+      cancelEdit();
       input.value = question.trim();
       updateSendButton();
       handleSend();
@@ -142,10 +145,16 @@ function main() {
   );
   document.addEventListener("touchend", onDragEnd);
 
+  // Logos must not be draggable; images in the chat still are.
+  document.addEventListener("dragstart", (e) => {
+    if (e.target.matches?.(".cw-brand-logo, .cw-sidebar-brand-logo, .cw-header-logo, .cw-fab-logo")) e.preventDefault();
+  });
+
   // Navigation/refresh only disconnects the browser; it must never end live chat.
   window.addEventListener("pagehide", () => {
     saveWidgetView();
     saveDirectLineTransport();
+    savePendingReplies();
     branding.cleanup({ revive: true });
   });
   document.addEventListener("visibilitychange", () => {
@@ -169,6 +178,13 @@ function main() {
     updateSendButton();
   });
 
+  // Connection lost while waiting: stop the typing indicator and tell the user.
+  window.addEventListener("offline", () => {
+    if (!state.isWaitingForResponse) return;
+    hideLoading();
+    blockedByOffline();
+  });
+
   window.addEventListener("resize", () => {
     if (state.isExpanded || !widget.style.left) return;
     const left = parseInt(widget.style.left, 10) || 0;
@@ -182,7 +198,7 @@ function main() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (!state.isExpanded && state.isSidebarOpen) closeSidebar();
-      else if (state.isOpen) closeWidget();
+      else if (state.isOpen && !cancelEdit({ focus: true })) closeWidget();
     }
   });
 
@@ -230,6 +246,7 @@ function main() {
       openWidget();
       closeSidebar();
       setTimeout(() => {
+        cancelEdit();
         input.value = question;
         updateSendButton();
         handleSend(normalizeConversationSource(source));

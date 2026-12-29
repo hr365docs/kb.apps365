@@ -2,14 +2,14 @@
 import { FLOATING_WIDGET_SOURCE, normalizeConversationSource } from "./conversation-persistence.mjs";
 import { API_BASE_URL } from "./config.js";
 import { state } from "./state.js";
-import { body, input, searchInput } from "./dom.js";
+import { attachBtn, body, input, searchInput } from "./dom.js";
 import { applyUserEmailIdentity, currentUser, extractEmailFromText, initializeUserIdentity, userName } from "./identity.js";
 import { getActivityPreview, getConversationKey, loadConversations, queueConversationSave } from "./conversation-store.js";
 import { resetCustomerSession } from "./customer-session.js";
 import { clearMessages, formatDate, showToast } from "./ui-utils.js";
 import { hideEmptyState, hideLoading, renderActivity, showEmptyState, showLoading } from "./messages.js";
 import { renderHistoryList, updateHeaderForCurrentView } from "./shell.js";
-import { clearPendingFiles, updateSendButton } from "./composer.js";
+import { cancelEdit, clearPendingFiles, finishEdit, updateSendButton } from "./composer.js";
 import { clearRatingIdleTimer, handleRatingRequest, scheduleRatingIdle } from "./rating.js";
 import { clearLiveAgentEmailGate, handleBotEmailAccepted, handleBotEmailVerified, handleConversationEmailIdentity, isBotEmailVerifiedReply } from "./live-email-gate.js";
 import { clearLiveOutcomeNotice, restoreLiveAgentSession, startLiveAgentEscalation, syncLiveChatUi } from "./live-agent.js";
@@ -17,7 +17,7 @@ import { bootstrapSharedConversation, checkpointConversation, clearConversationC
 import { acquireBotStream, releaseBotStreams } from "./cross-tab.js";
 import { getActivityMetadata, getClientMetadata, trackConversationMetadata } from "./client-metadata.js";
 import { queueBotAttachments } from "./bot-attachments.js";
-import { closeOtpDialog, handleOtpEvent, restoreOtpDialog } from "./otp-dialog.js";
+import { clearVerification, closeOtpDialog, handleOtpEvent, restoreOtpDialog, syncVerificationLock } from "./otp-dialog.js";
 
 let chatStarted = false;
 let webChatInitPromise = null;
@@ -34,11 +34,82 @@ let storeGeneration = 0;
 let lastUserActivityId = "";
 const stoppedReplyToIds = new Set();
 export const STOPPED_RESPONSE_TEXT = "You stopped this response.";
+// Chats left while the bot was answering: key -> { deadline, questionId }.
+// Kept over a refresh so the typing indicator can return. No chat content.
+const PENDING_REPLIES_KEY = "cw-pending-replies-v1";
+const pendingReplies = readPendingReplies();
+let conversationLoadId = 0;
+
+function readPendingReplies() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PENDING_REPLIES_KEY) || "[]");
+    sessionStorage.removeItem(PENDING_REPLIES_KEY);
+    return new Map(saved.filter(([key, value]) => key && value?.deadline > Date.now()));
+  } catch {
+    return new Map(); // Storage can be disabled.
+  }
+}
+
+/** Called when the page closes: saves which chats still wait for an answer. */
+export function savePendingReplies() {
+  rememberPendingReply();
+  const waiting = [...pendingReplies].filter(([, value]) => value.deadline > Date.now());
+  try {
+    if (waiting.length) sessionStorage.setItem(PENDING_REPLIES_KEY, JSON.stringify(waiting));
+    else sessionStorage.removeItem(PENDING_REPLIES_KEY);
+  } catch { /* Storage can be disabled. */ }
+}
+
+function rememberPendingReply() {
+  const conv = state.currentConversation;
+  if (!conv || !state.isWaitingForResponse) return;
+  const key = getConversationKey(conv);
+  const deadline = state.responseDeadline;
+  const known = pendingReplies.get(key);
+  pendingReplies.set(key, {
+    deadline,
+    // Empty while reconnecting: keep the id saved earlier.
+    questionId: lastUserActivityId || (known?.deadline === deadline ? known.questionId : ""),
+  });
+}
+
+function getPendingReply(conv) {
+  const key = getConversationKey(conv);
+  const pending = pendingReplies.get(key);
+  if (!pending) return null;
+  // Answered, stopped, timed out or handed to a live agent.
+  if (
+    pending.deadline <= Date.now() ||
+    conv.messages[conv.messages.length - 1]?.from?.role !== "user" ||
+    ["pending", "assigned", "closed"].includes(conv.liveAgent?.status)
+  ) {
+    pendingReplies.delete(key);
+    return null;
+  }
+  return pending;
+}
+
+// Reconnected: allow Stop and typing for the pending question.
+function resumePendingReply(conv) {
+  const key = getConversationKey(conv);
+  const pending = pendingReplies.get(key);
+  if (!pending) return;
+  pendingReplies.delete(key);
+  if (!state.isWaitingForResponse || state.responseDeadline !== pending.deadline) return;
+  lastUserActivityId = lastUserActivityId || pending.questionId;
+  showLoading({ deadline: pending.deadline });
+}
+
+// WebChat labels the user's own message "bot" when it was sent over another connection
+// (a second tab, a reopened chat). Only messages from this widget carry cwMessageId.
+function isFromUser(activity) {
+  return activity?.from?.role === "user" ||
+    (!!activity?.channelData?.cwMessageId && !activity.replyToId);
+}
 
 function isReplyToStoppedQuestion(activity) {
   return activity?.type === "message" &&
-    activity.from?.role !== "user" &&
-    !activity.channelData?.cwMessageId &&
+    !isFromUser(activity) &&
     !!activity.replyToId &&
     stoppedReplyToIds.has(activity.replyToId);
 }
@@ -108,9 +179,7 @@ function createStore() {
     }
     if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY") {
       const incoming = action.payload?.activity;
-      const fromUser = incoming?.from?.role === "user" ||
-        (incoming?.from?.role !== "bot" && !!incoming?.channelData?.cwMessageId);
-      if (incoming?.type === "message" && fromUser && incoming.id) {
+      if (incoming?.type === "message" && isFromUser(incoming) && incoming.id) {
         lastUserActivityId = incoming.id;
       }
       // A reply to a question the user stopped: not shown, not saved, loading state untouched.
@@ -121,7 +190,9 @@ function createStore() {
       if (
         viewingBot && state.currentConversation &&
         activity?.type === "message" &&
-        activity.from?.role !== "user"
+        !isFromUser(activity) &&
+        // Replayed messages are not the awaited answer.
+        !isReplay && !isDuplicateMessage(activity)
       ) {
         hideLoading();
       }
@@ -138,6 +209,7 @@ function createStore() {
           state.pendingHandoffSummary = String(activity.value?.summary || "").trim();
           void startLiveAgentEscalation({
             needsVerification: activity.value?.needsVerification,
+            emailDialog: activity.value?.emailDialog === true,
           });
         }
         return next(action);
@@ -170,8 +242,7 @@ function createStore() {
 
     if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY") {
       const activity = action.payload.activity;
-      const isUserMessage = activity.from?.role === "user" ||
-        (activity.from?.role !== "bot" && !!activity.channelData?.cwMessageId);
+      const isUserMessage = isFromUser(activity);
       if (
         activity.type === "event" &&
         ["conversation/otpState", "conversation/otpResult"].includes(activity.name)
@@ -187,6 +258,7 @@ function createStore() {
         activity.name === "liveAgent/emailAccepted"
       ) {
         // The bot accepted an email that isn't a registered customer for live chat.
+        clearVerification();
         handleBotEmailAccepted(activity.value?.email);
       } else if (
         activity.type === "event" &&
@@ -197,6 +269,7 @@ function createStore() {
         activity.type === "event" &&
         activity.name === "conversation/emailIdentity"
       ) {
+        clearVerification();
         handleConversationEmailIdentity(activity.value);
       } else if (
         activity.type === "event" &&
@@ -234,7 +307,10 @@ function createStore() {
 
 function bindConnectionStatus(dl) {
   if (!dl?.connectionStatus$?.subscribe) return;
+  const generation = connectionGeneration;
   dl.connectionStatus$.subscribe((status) => {
+    // Ignore the closed connection of a previous chat.
+    if (generation !== connectionGeneration) return;
     // 0 Uninitialized, 1 Connecting, 2 Online, 3 ExpiredToken, 4 FailedToConnect, 5 Ended
     if (status === 3 || status === 4) {
       if (state.isWaitingForResponse) hideLoading();
@@ -571,7 +647,9 @@ function handleNewMessage(activity) {
 }
 
 export async function loadConversation(conv, { connectBot = false } = {}) {
+  const loadId = ++conversationLoadId;
   closeOtpDialog();
+  rememberPendingReply();
   if (state.botConversation && getConversationKey(conv) === getConversationKey(state.botConversation)) conv = state.botConversation;
   clearRatingIdleTimer();
   if (conv !== state.currentConversation) {
@@ -589,6 +667,7 @@ export async function loadConversation(conv, { connectBot = false } = {}) {
     }
   }
   hideLoading();
+  if (state.currentConversation && getConversationKey(conv) !== getConversationKey(state.currentConversation)) cancelEdit();
   conv.requiresExistingItem = true;
   state.currentConversation = conv;
   if (getConversationKey(conv) === getConversationKey(state.liveConversation)) state.liveUnreadCount = 0;
@@ -609,6 +688,15 @@ export async function loadConversation(conv, { connectBot = false } = {}) {
     showEmptyState();
   }
   syncLiveChatUi();
+  syncVerificationLock();
+  const pendingReply = connectBot ? getPendingReply(conv) : null;
+  if (pendingReply) {
+    showLoading({ deadline: pendingReply.deadline });
+    // Keep typing possible while the chat reconnects.
+    if (input) input.disabled = false;
+    if (attachBtn) attachBtn.disabled = false;
+    state.lastUserMsgEl = body.querySelector(".cw-user-msg:last-of-type");
+  }
 
   beginReplayGuard();
   if ((liveStatus === "pending" || liveStatus === "assigned") && !state.liveSession) {
@@ -616,9 +704,12 @@ export async function loadConversation(conv, { connectBot = false } = {}) {
   }
   // SignalR restoration is independent of the bot's Direct Line token lifetime.
   if (connectBot && liveStatus !== "pending" && liveStatus !== "assigned") {
-    try { await prepareBotConversation(); }
-    catch (error) {
-      if (state.currentConversation === conv) {
+    try {
+      await prepareBotConversation();
+    } catch (error) {
+      // Ignore errors if another chat was opened meanwhile.
+      if (state.currentConversation === conv && loadId === conversationLoadId) {
+        if (pendingReply) hideLoading();
         showToast("Could not reconnect to this saved chat. Please try again.");
       }
     }
@@ -642,7 +733,9 @@ export async function loadConversation(conv, { connectBot = false } = {}) {
 }
 
 export function startNewConversation() {
+  ++conversationLoadId;
   closeOtpDialog();
+  rememberPendingReply();
   if (state.liveSession) state.liveConversation = state.liveSession.conversation;
   clearRatingIdleTimer();
   clearLiveAgentEmailGate();
@@ -660,9 +753,11 @@ export function startNewConversation() {
   updateHeaderForCurrentView();
   showEmptyState();
   syncLiveChatUi();
+  syncVerificationLock();
   void checkpointConversation();
   void ensureWebChatInitialized().catch(() => {});
   renderHistoryList(searchInput?.value || "");
+  finishEdit();
   if (input) {
     input.value = "";
     input.focus();
@@ -687,7 +782,10 @@ export async function prepareBotConversation() {
   if (!await waitForWebChatReady()) throw new Error("The bot connection is not ready yet");
   if (conv && state.currentConversation !== conv) return false;
   saveDirectLineTransport();
-  if (conv) await restoreOtpDialog(conv);
+  if (conv) {
+    resumePendingReply(conv);
+    await restoreOtpDialog(conv);
+  }
   return true;
 }
 

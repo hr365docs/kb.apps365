@@ -10,6 +10,7 @@ export const body = document.getElementById("cw-body");
 export const input = document.getElementById("cw-input");
 export const newChatBtn = document.getElementById("cw-new-chat");
 export const sidebarNewChatBtn = document.getElementById("cw-sidebar-new-chat");
+export const recentNewChatBtn = document.getElementById("cw-recent-new-chat");
 export const expandBtn = document.getElementById("cw-expand-btn");
 export const endLiveBtn = document.getElementById("cw-end-live-btn");
 export const sidebarToggleBtn = document.getElementById("cw-sidebar-toggle");

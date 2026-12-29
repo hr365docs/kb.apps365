@@ -9,9 +9,10 @@ import { scrollToBottom, showToast } from "./ui-utils.js";
 import { appendUserMessage, hideEmptyState, hideLoading, renderActivity } from "./messages.js";
 import { renderHistoryList } from "./shell.js";
 import { createCurrentConversation, ensureWebChatInitialized, loadConversation, prepareBotConversation, startNewConversation, waitForDirectLineConversationId } from "./directline.js";
-import { clearPendingFiles, updateSendButton } from "./composer.js";
+import { cancelEdit, clearPendingFiles, finishEdit, updateSendButton } from "./composer.js";
 import { isLiveImageFile, rememberLiveAttachmentUrl, toWidgetAttachments, uploadLiveImage } from "./live-attachments.js";
 import { showRatingCard } from "./rating.js";
+import { requestEmailInDialog, showOtpDialog } from "./otp-dialog.js";
 import { getActiveLiveAgentEmailGate, hasAcceptedNewCustomerEmailForLiveAgent, isEmailVerifiedForLiveAgent } from "./live-email-gate.js";
 import { checkpointConversation, hasActiveLiveChat, isViewingLiveChat } from "./session-continuity.js";
 
@@ -176,6 +177,7 @@ function syncClosedConversationLock() {
   if (!input) return;
   const closed = isConversationClosed();
   if (closed) {
+    cancelEdit();
     if (input.placeholder !== CLOSED_CONVERSATION_PLACEHOLDER) openInputPlaceholder = input.placeholder;
     input.value = "";
     input.placeholder = CLOSED_CONVERSATION_PLACEHOLDER;
@@ -692,7 +694,7 @@ function showFallbackForm(conv, token, lastMessage) {
   form.elements[form.elements.email.value ? "query" : "email"].focus();
 }
 
-async function requestLiveAgentEmail() {
+async function requestLiveAgentEmail(emailDialog) {
   // The email is sent to the bot, so Direct Line must be up and its id known.
   try {
     await ensureWebChatInitialized();
@@ -712,10 +714,15 @@ async function requestLiveAgentEmail() {
       "Please complete the email verification above to connect with a live agent.",
     );
     input?.focus();
+    showOtpDialog();
     return;
   }
 
   state.liveAgentEmailGate = { conversationId, step: "email" };
+  if (requestEmailInDialog(conversationId, emailDialog)) {
+    appendLiveNotice("Before I connect you with a live agent, please verify your work email address.");
+    return;
+  }
   appendLiveNotice(
     "Before I connect you with a live agent, please enter your work email address.",
   );
@@ -730,7 +737,7 @@ async function requestLiveAgentEmail() {
 
 // needsVerification comes from the bot's liveAgent/connectRequest. It is only
 // passed for that event; resumes after emailVerified/emailAccepted omit it.
-export async function startLiveAgentEscalation({ needsVerification } = {}) {
+export async function startLiveAgentEscalation({ needsVerification, emailDialog } = {}) {
   if (hasActiveLiveChat()) {
     showToast("Your live chat is still active. Use Return to live chat to continue it.");
     syncLiveChatUi();
@@ -752,7 +759,7 @@ export async function startLiveAgentEscalation({ needsVerification } = {}) {
     !isEmailVerifiedForLiveAgent() &&
     (needsVerification === true || !hasAcceptedNewCustomerEmailForLiveAgent())
   ) {
-    await requestLiveAgentEmail();
+    await requestLiveAgentEmail(emailDialog === true);
     return;
   }
   if (state.liveSession) {
@@ -983,6 +990,7 @@ export async function handleLiveAgentSend() {
   }
   const text = input.value.trim();
   if (!text && !files.length) return;
+  finishEdit();
   if (files.length) clearPendingFiles();
   if (!text) {
     await sendLiveImages(session, files);

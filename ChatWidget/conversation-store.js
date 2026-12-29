@@ -3,13 +3,14 @@ import { conversationSourceDetails, readConversationSource } from "./conversatio
 import { API_BASE_URL, LOCAL_CONVERSATION_STORAGE_PREFIX, canUseRemotePersistence, tenantId } from "./config.js";
 import { state } from "./state.js";
 import { searchInput } from "./dom.js";
-import { initializeUserIdentity, normalizeEmail, userName } from "./identity.js";
+import { hasStoredUserEmail, initializeUserIdentity, normalizeEmail, userName } from "./identity.js";
 import { ensureCustomerSession, getHistoryAccessToken } from "./customer-session.js";
 import { renderHistoryList } from "./shell.js";
 import { ensureWebChatInitialized, waitForDirectLineConversationId } from "./directline.js";
 import { decryptStorageValue, encryptStorageValue } from "./storage-api.js";
 import { checkpointConversation } from "./session-continuity.js";
 import { uploadPendingBotAttachments } from "./bot-attachments.js";
+import { restoreRecentConversations } from "./recent-conversations.js";
 
 let conversationLoadStarted = false;
 let conversationLoadVersion = 0;
@@ -64,7 +65,7 @@ function storableUrl(url) {
   return String(url || "").startsWith("blob:") ? "" : url || "";
 }
 
-function cloneConversationForStorage(
+export function cloneConversationForStorage(
   conv,
   { includeContentUrl = false } = {},
 ) {
@@ -172,10 +173,21 @@ async function saveConversationsToLocalStorage(ratingOverride) {
   }
 }
 
+// Older versions could save the user's own message as a bot message. Bot message ids look
+// like "<chat id>|0000001"; only messages sent from this widget have a plain UUID.
+const WIDGET_MESSAGE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+function restoreUserMessages(messages) {
+  const isBot = (message) => message.from?.role === "bot";
+  if (!messages.some((message) => isBot(message) && String(message.id).includes("|"))) return messages;
+  return messages.map((message) => isBot(message) && WIDGET_MESSAGE_ID.test(message.id)
+    ? { ...message, from: { id: state.userId, name: userName, role: "user" } }
+    : message);
+}
+
 function sanitizeStoredMessages(rawMessages) {
   if (!Array.isArray(rawMessages)) return [];
 
-  return rawMessages
+  return restoreUserMessages(rawMessages
     .map((message, index) => {
       if (!message) return null;
       if (message.type && message.from) return message;
@@ -227,7 +239,7 @@ function sanitizeStoredMessages(rawMessages) {
         timestamp: message.timestamp || new Date().toISOString(),
       };
     })
-    .filter(Boolean);
+    .filter(Boolean));
 }
 
 const LIVE_AGENT_STATUSES = [
@@ -689,9 +701,11 @@ export async function loadConversations(forceReload = false) {
     try {
       await initializeUserIdentity();
       if (!state.currentUserEmail) {
+        // No email: the API has no list, so use the chats this browser knows.
+        const restored = await restoreRecentConversations();
         if (loadVersion === conversationLoadVersion) {
-          state.conversations = [];
-          state.conversationHistoryStatus = "loaded";
+          // An unreadable saved email is an error, not an empty history.
+          state.conversationHistoryStatus = restored && !hasStoredUserEmail() ? "loaded" : "error";
           conversationLoadStarted = true;
           renderHistoryList(searchInput?.value || "");
         }

@@ -4,6 +4,7 @@ import { encryptStorageValue, decryptStorageValue } from "./storage-api.js";
 import { LIVE_SESSION_STORAGE_PREFIX } from "./config.js";
 import { getInitialSharedCheckpoint, initializeCrossTab, publishSharedCheckpoint, publishSharedView } from "./cross-tab.js";
 import { mergeBotAttachmentIds } from "./bot-attachments.js";
+import { requestRecentConversations, saveRecentConversations } from "./recent-conversations.js";
 import { confirmCustomerSession, ensureCustomerSession, liveApiFetch, recoverRejectedCustomerSession } from "./customer-session.js";
 
 const CHECKPOINT_KEY = "cw-active-chat-v1";
@@ -140,6 +141,7 @@ export function bootstrapSharedConversation() {
       const id = state.currentConversation?.conversationId || state.liveConversation?.conversationId;
       return currentSharedRecord?.threadId === id ? currentSharedRecord : null;
     } });
+    requestRecentConversations({ freshVisit: isFreshSiteEntry() });
     const record = await getInitialSharedCheckpoint();
     await prepareFreshVisit(record);
     if (record?.viewOnly === true) {
@@ -234,6 +236,12 @@ export async function reconnectDirectLine(transport) {
   let conversation;
   try { conversation = await reconnect(); }
   catch (error) {
+    // Without an email the bot saves the chat, a moment after the question. Until then
+    // (or if the question never reached the bot) continue with this tab's own connection.
+    if (error.status === 404 && error.message === "Saved conversation item not found" &&
+        transport.token && conv && !conv.spId && !conv.email) {
+      return { ...transport, threadId: conversationId };
+    }
     if (error.status !== 401 && (error.status !== 403 || error.message !== "Conversation is bound to a different session")) throw error;
     token = await recoverRejectedCustomerSession(conversationId, token);
     try { conversation = await reconnect(); }
@@ -269,6 +277,7 @@ export function clearConversationCheckpoint() {
 export function checkpointConversation() {
   saveWidgetView();
   saveDirectLineTransport();
+  saveRecentConversations();
   const conv = state.currentConversation;
   const live = state.liveSession?.conversation || state.liveConversation;
   const threadId = conv?.conversationId || live?.conversationId;

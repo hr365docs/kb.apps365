@@ -932,7 +932,12 @@
             <input id="cw-search-input" type="search" placeholder="Search chats" autocomplete="off" />
           </div>
         </div>
-        <label class="cw-sidebar-label">Recent Conversations</label>
+        <div class="cw-sidebar-label-row">
+          <label class="cw-sidebar-label">Recent Conversations</label>
+          <button id="cw-recent-new-chat" class="cw-recent-new-btn" type="button" aria-label="New chat" title="New chat">
+            <span class="cw-fluent-icon cw-icon-edit" aria-hidden="true"></span>
+          </button>
+        </div>
         <ul id="cw-history-list" class="cw-history-list"></ul>
       </aside>
 

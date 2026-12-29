@@ -2,14 +2,15 @@
 import { state } from "./state.js";
 import { body, bodyScroll, widget } from "./dom.js";
 
-export function formatDate(ts) {
+export function formatDate(ts, { timeForToday = false } = {}) {
   const d = new Date(ts);
   const now = new Date();
   const sameDay =
     d.getDate() === now.getDate() &&
     d.getMonth() === now.getMonth() &&
     d.getFullYear() === now.getFullYear();
-  if (sameDay) return "Today";
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (sameDay) return timeForToday ? `Today, ${time}` : "Today";
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (
@@ -17,11 +18,11 @@ export function formatDate(ts) {
     d.getMonth() === yesterday.getMonth() &&
     d.getFullYear() === yesterday.getFullYear()
   ) {
-    return `Yesterday, ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    return `Yesterday, ${time}`;
   }
   const dateOptions = { month: "short", day: "numeric" };
   if (d.getFullYear() !== now.getFullYear()) dateOptions.year = "numeric";
-  return `${d.toLocaleDateString(undefined, dateOptions)}, ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  return `${d.toLocaleDateString(undefined, dateOptions)}, ${time}`;
 }
 
 export function escapeHtml(str) {
@@ -108,6 +109,13 @@ export function showToast(message) {
     toast.classList.remove("is-visible");
     setTimeout(() => toast.remove(), 250);
   }, 3200);
+}
+
+// Returns true and shows a message when offline. Only an explicit false blocks sending.
+export function blockedByOffline() {
+  if (navigator.onLine !== false) return false;
+  showToast("No internet connection. Please check your network and try again.");
+  return true;
 }
 
 export function formatFileSize(bytes) {

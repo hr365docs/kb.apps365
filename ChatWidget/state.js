@@ -34,9 +34,13 @@ export const state = {
   isSidebarOpen: false,
   isDragging: false,
   pendingFiles: [],
+  // Edit mode: { draft } = text typed before Edit.
+  messageEdit: null,
   lastUserMsgEl: null,
   isReplayingHistory: false,
   isWaitingForResponse: false,
+  // When to stop waiting for the answer (ms).
+  responseDeadline: 0,
   isReconnectingConversation: false,
   pendingHandoffSummary: "",
   /* ================= Live agent (Node API + Azure SignalR) ================= */
