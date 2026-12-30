@@ -53,6 +53,8 @@ export function getActivityMetadata() {
     otpDialog: true,
     // And asks for the work email there too.
     emailDialog: true,
+    // Verification texts are not needed in the chat.
+    verificationInDialog: true,
   };
 }
 

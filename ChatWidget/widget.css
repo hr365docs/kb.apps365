@@ -537,6 +537,7 @@ html:has(.cw-widget.is-expanded:not([hidden])) body {
     opacity: 1;
 }
 .cw-widget.is-expanded.sidebar-collapsed .cw-sidebar {
+    visibility: hidden;
     opacity: 0;
     pointer-events: none;
     border-right: none;
@@ -583,9 +584,6 @@ html:has(.cw-widget.is-expanded:not([hidden])) body {
     width: 14px;
     height: 14px;
     font-size: 13px;
-}
-.cw-widget:not(.is-expanded) .cw-search-wrap {
-    display: none;
 }
 .cw-search-wrap {
     display: flex;
@@ -1853,6 +1851,27 @@ button.cw-bot-file:disabled {
     line-height: 1.2;
     overflow-wrap: anywhere;
 }
+.cw-sidebar-hide-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 32px;
+    height: 32px;
+    margin-left: auto;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--cw-primary);
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.cw-sidebar-hide-btn:hover {
+    background: var(--cw-primary-fill-light);
+}
+.cw-sidebar-hide-btn:focus-visible {
+    outline: 2px solid var(--cw-primary);
+}
 .cw-widget:not(.is-expanded) .cw-sidebar-brand {
     display: none;
 }
@@ -1902,7 +1921,8 @@ button.cw-bot-file:disabled {
 .cw-widget.is-expanded .cw-header-left {
     gap: 16px;
 }
-.cw-widget.is-expanded #cw-sidebar-toggle {
+/* Shown only while the sidebar is hidden; otherwise the sidebar has its own button */
+.cw-widget.is-expanded:not(.sidebar-collapsed) #cw-sidebar-toggle {
     display: none;
 }
 .cw-widget.is-expanded .cw-header-copy {
@@ -2112,6 +2132,29 @@ button.cw-bot-file:disabled {
     .cw-btn-new-chat .cw-btn-label {
         display: none;
     }
+    .cw-sidebar-brand {
+        gap: 8px;
+    }
+    /* Keep the header buttons reachable next to the open chat list */
+    .cw-widget.is-expanded .cw-expanded-live-indicator .cw-live-text {
+        display: none;
+    }
+}
+@media (max-width: 600px) {
+    /* Room for the name next to the hide button */
+    .cw-sidebar-brand-logo {
+        display: none;
+    }
+    .cw-widget.is-expanded .cw-header {
+        padding: 0 8px;
+    }
+    .cw-widget.is-expanded #cw-expand-btn {
+        padding: 0 8px;
+        margin-right: 0;
+    }
+    .cw-widget.is-expanded #cw-expand-btn::after {
+        content: none;
+    }
 }
 @media (max-width: 480px) {
     .cw-widget:not(.is-expanded) {
@@ -2296,6 +2339,14 @@ button.cw-bot-file:disabled {
     border-color: var(--cw-primary);
     box-shadow: 0 0 0 3px var(--cw-primary-soft);
 }
+.cw-otp-dialog input:read-only {
+    background: #f3f4f6;
+    color: var(--cw-text-secondary);
+    border-color: var(--cw-border);
+    box-shadow: none;
+    caret-color: transparent;
+    cursor: not-allowed;
+}
 .cw-otp-dialog [role="status"] {
     min-height: 21px;
     margin: 8px 0 12px;
@@ -2340,6 +2391,12 @@ button.cw-bot-file:disabled {
 .cw-otp-actions button:disabled {
     opacity: .6;
     cursor: wait;
+}
+.cw-otp-actions [data-action="resend"] {
+    font-variant-numeric: tabular-nums;
+}
+.cw-otp-actions [data-action="resend"]:disabled {
+    cursor: not-allowed;
 }
 .cw-rating-title {
     font-size: 14px;

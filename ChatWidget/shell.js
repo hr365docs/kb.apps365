@@ -197,7 +197,7 @@ export function openWidget() {
 export function closeWidget() {
   state.isOpen = false;
   widget.hidden = true;
-  closeSidebar();
+  if (!state.isExpanded) closeSidebar(); // maximized: keep the sidebar as the user left it
   widget.classList.remove("is-visible");
   fab.classList.remove("is-open");
   fab.setAttribute("aria-label", "Open chat");

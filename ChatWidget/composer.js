@@ -4,7 +4,7 @@ import { MAX_FILE_SIZE, VERIFYING_INPUT_PLACEHOLDER } from "./config.js";
 import { state } from "./state.js";
 import { composer, fileInput, filePreviews, input, sendBtn } from "./dom.js";
 import { extractEmailFromText, initializeUserIdentity } from "./identity.js";
-import { blockedByOffline, escapeHtml, fluentIconHtml, formatFileSize, getFileExtension, showToast } from "./ui-utils.js";
+import { blockedByOffline, convertImage, escapeHtml, fluentIconHtml, formatFileSize, getFileExtension, showToast } from "./ui-utils.js";
 import { hideLoading } from "./messages.js";
 import { ensureWebChatInitialized, prepareBotConversation, recordStoppedResponse, restoreSession } from "./directline.js";
 import { isViewingLiveChat } from "./session-continuity.js";
@@ -58,6 +58,25 @@ export function addPendingFiles(fileList, { fromEdit = false } = {}) {
   if (filePreviews) filePreviews.scrollLeft = filePreviews.scrollWidth;
   updateSendButton();
   input?.focus();
+}
+
+// Copied photos arrive as PNG, which is much larger than the original: make them fit the limit.
+async function fitPastedImage(file) {
+  for (const quality of [0.9, 0.75, 0.5]) {
+    const jpeg = await convertImage(file, "image/jpeg", quality);
+    if (jpeg.size <= MAX_FILE_SIZE) {
+      return new File([jpeg], file.name.replace(/\.\w+$/, "") + ".jpg", { type: jpeg.type });
+    }
+  }
+  return file; // still too large: addPendingFiles tells the user
+}
+
+async function addPastedImages(files) {
+  if (files.some((file) => file.size > MAX_FILE_SIZE)) {
+    files = await Promise.all(files.map((file) =>
+      file.size > MAX_FILE_SIZE ? fitPastedImage(file).catch(() => file) : file));
+  }
+  addPendingFiles(files);
 }
 
 function removePendingFile(id) {
@@ -407,7 +426,7 @@ export function initComposerInput() {
 
     if (!pastedImages.length) return;
     event.preventDefault();
-    addPendingFiles(pastedImages);
+    void addPastedImages(pastedImages);
   });
 
   if (input && input.tagName === "TEXTAREA") {

@@ -12,10 +12,12 @@ import { renderHistoryList, updateHeaderForCurrentView } from "./shell.js";
 import { cancelEdit, clearPendingFiles, finishEdit, updateSendButton } from "./composer.js";
 import { clearRatingIdleTimer, handleRatingRequest, scheduleRatingIdle } from "./rating.js";
 import { clearLiveAgentEmailGate, handleBotEmailAccepted, handleBotEmailVerified, handleConversationEmailIdentity, isBotEmailVerifiedReply } from "./live-email-gate.js";
+import { plainUrl } from "./page-history.js";
 import { clearLiveOutcomeNotice, restoreLiveAgentSession, startLiveAgentEscalation, syncLiveChatUi } from "./live-agent.js";
 import { bootstrapSharedConversation, checkpointConversation, clearConversationCheckpoint, getDirectLineTransport, hasActiveLiveChat, reconnectDirectLine, restoreConversationCheckpoint, saveDirectLineTransport } from "./session-continuity.js";
 import { acquireBotStream, releaseBotStreams } from "./cross-tab.js";
 import { getActivityMetadata, getClientMetadata, trackConversationMetadata } from "./client-metadata.js";
+import { getPageContext } from "./page-context.js";
 import { queueBotAttachments } from "./bot-attachments.js";
 import { clearVerification, closeOtpDialog, handleOtpEvent, restoreOtpDialog, syncVerificationLock } from "./otp-dialog.js";
 
@@ -39,6 +41,12 @@ export const STOPPED_RESPONSE_TEXT = "You stopped this response.";
 const PENDING_REPLIES_KEY = "cw-pending-replies-v1";
 const pendingReplies = readPendingReplies();
 let conversationLoadId = 0;
+// Set while a chat is fetched from its start: messages before the open question are already shown.
+let skipUntilQuestion = false;
+let skipTimer = null;
+// Questions of the current connection that have not reached Direct Line yet.
+let unsentQuestions = { ids: new Set(), onEmpty: null };
+const SEND_ON_LEAVE_TIMEOUT_MS = 30000;
 
 function readPendingReplies() {
   try {
@@ -107,6 +115,24 @@ function isFromUser(activity) {
     (!!activity?.channelData?.cwMessageId && !activity.replyToId);
 }
 
+function getUnansweredQuestion(conv) {
+  const last = conv?.messages?.[conv.messages.length - 1];
+  return last?.from?.role === "user" ? last : null;
+}
+
+function isBeforeOpenQuestion(activity) {
+  if (!skipUntilQuestion) return false;
+  const question = getUnansweredQuestion(state.botConversation);
+  const ids = [activity?.channelData?.cwMessageId, activity?.channelData?.clientActivityID, activity?.id];
+  if (!question || ids.includes(question.id)) {
+    skipUntilQuestion = false;
+    return false;
+  }
+  // The old messages arrive together; anything later is new.
+  skipTimer = skipTimer || setTimeout(() => { skipUntilQuestion = false; }, 500);
+  return true;
+}
+
 function isReplyToStoppedQuestion(activity) {
   return activity?.type === "message" &&
     !isFromUser(activity) &&
@@ -158,18 +184,38 @@ function beginReplayGuard() {
   }, 2000);
 }
 
+function trackUnsentQuestions(unsent, action) {
+  const id = action.meta?.clientActivityID;
+  if (action.type === "DIRECT_LINE/POST_ACTIVITY_PENDING") {
+    if (id && action.payload?.activity?.type === "message") unsent.ids.add(id);
+    return;
+  }
+  const sentId = action.type === "DIRECT_LINE/INCOMING_ACTIVITY"
+    ? action.payload?.activity?.channelData?.clientActivityID
+    : ["DIRECT_LINE/POST_ACTIVITY_FULFILLED", "DIRECT_LINE/POST_ACTIVITY_REJECTED"].includes(action.type) && id;
+  if (sentId && unsent.ids.delete(sentId) && !unsent.ids.size) unsent.onEmpty?.();
+}
+
 function createStore() {
   const generation = ++storeGeneration;
+  const unsent = { ids: new Set(), onEmpty: null };
+  unsentQuestions = unsent;
   return window.WebChat.createStore({}, () => (next) => (action) => {
+    trackUnsentQuestions(unsent, action);
     if (generation !== storeGeneration) return next(action);
     const isReplay = action.payload?.activity?.channelData?.isReplay;
     if (!isReplay && action.type === "DIRECT_LINE/POST_ACTIVITY" && action.payload?.activity) {
       const activity = action.payload.activity;
       action = { ...action, payload: { ...action.payload, activity: {
         ...activity,
-        channelData: { ...getActivityMetadata(), ...activity.channelData, ...getClientMetadata() },
+        channelData: {
+          ...getActivityMetadata(), ...activity.channelData, ...getClientMetadata(),
+          ...(activity.type === "message" ? { pageContext: getPageContext() } : {}),
+        },
       } } };
     }
+    if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY" &&
+        isBeforeOpenQuestion(action.payload?.activity)) return next(action);
     const viewingBot = !state.botConversation || state.botConversation === state.currentConversation;
     if (!isReplay && action.type === "DIRECT_LINE/INCOMING_ACTIVITY" &&
         action.payload?.activity?.type === "event" && !viewingBot) return next(action);
@@ -402,7 +448,12 @@ export function ensureWebChatInitialized() {
       assertCurrentConnection();
       const logicalThreadId = state.botConversation?.conversationId || state.currentConversation?.conversationId;
       const streamId = resumedTransport?.conversationId || tokenResponse.conversationId;
-      const usePolling = state.sharedThreads.has(logicalThreadId) || !await acquireBotStream(streamId);
+      // The chat was left before its first message came back, so there is no watermark. A stream
+      // would only deliver new messages; polling also returns the reply sent in the meantime.
+      const conv = state.botConversation || state.currentConversation;
+      const fetchMissedReply = !!resumedTransport && !resumedTransport.watermark && !!getUnansweredQuestion(conv);
+      skipUntilQuestion = fetchMissedReply && conv.messages.length > 1;
+      const usePolling = fetchMissedReply || state.sharedThreads.has(logicalThreadId) || !await acquireBotStream(streamId);
       assertCurrentConnection();
       state.directLine = window.WebChat.createDirectLine({
         token: tokenResponse.token,
@@ -457,11 +508,26 @@ function resetDirectLineConversation() {
   webChatInitPromise = null;
   directLineConversationClaimed = false;
   lastUserActivityId = "";
+  skipUntilQuestion = false;
+  clearTimeout(skipTimer);
+  skipTimer = null;
   state.store = null;
-  try {
-    previous?.end?.();
-  } catch (error) {
-    console.warn("Unable to end previous Direct Line conversation", error);
+  const end = () => {
+    try {
+      previous?.end?.();
+    } catch (error) {
+      console.warn("Unable to end previous Direct Line conversation", error);
+    }
+  };
+  // Ending the connection cancels a question that is still being sent, so let it go out first.
+  if (unsentQuestions.ids.size) {
+    const timer = setTimeout(end, SEND_ON_LEAVE_TIMEOUT_MS);
+    unsentQuestions.onEmpty = () => {
+      clearTimeout(timer);
+      setTimeout(end);
+    };
+  } else {
+    end();
   }
 }
 
@@ -534,7 +600,7 @@ export function createCurrentConversation(preview, source = state.nextConversati
     preview,
     timestamp: Date.now(),
     messages: [],
-    pageUrl: window.location.href,
+    pageUrl: plainUrl(),
     userIp: state.userPublicIp || "",
     ...getClientMetadata(),
     userId: state.userId,

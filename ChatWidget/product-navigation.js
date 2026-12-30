@@ -1,5 +1,7 @@
 // Keep the widget document alive while same-origin product pages navigate.
 // Product scripts/styles run in their own document, without replacing the widget.
+import { recordPage } from "./page-history.js";
+
 const HOST_FLAG = "__CW_PERSISTENT_HOST__";
 
 function resolveSiteLink(href, pageUrl) {
@@ -105,6 +107,7 @@ export function installProductNavigation(shouldPersist, view = window) {
       else view.history.replaceState(entry, "", url.href);
     }
     currentUrl = url.href;
+    recordPage(url.pathname);
     const position = scrollPositions.get(url.href) || scrollPositions.get(originalUrl.href) || [0, 0];
     view.scrollTo?.(...position);
   }
@@ -189,6 +192,7 @@ export function installProductNavigation(shouldPersist, view = window) {
         else view.history.pushState(entry, "", url.href); // Native navigation inside the product.
       }
       currentUrl = url.href;
+      recordPage(url.pathname);
       doc.title = child.document.title || originalTitle;
       doc.documentElement.style.overflow = "hidden";
       // Keep the old page out of keyboard/screen-reader navigation beneath the frame.

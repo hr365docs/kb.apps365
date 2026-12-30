@@ -13,6 +13,7 @@ import { addPendingFiles, cancelEdit, canStopGeneration, handleAttachClick, hand
 import { endLiveChatByUser, syncSharedLiveState } from "./live-agent.js";
 import { bootstrapSharedConversation, checkpointConversation, isViewingLiveChat, readWidgetView, saveDirectLineTransport, saveWidgetView } from "./session-continuity.js";
 import { installProductNavigation, isProductContentFrame } from "./product-navigation.js";
+import { recordPage } from "./page-history.js";
 import { initializeUserIdentity } from "./identity.js";
 import { hideEmptyState, hideLoading, renderActivity, showLoading } from "./messages.js";
 import { collectClientMetadata } from "./client-metadata.js";
@@ -28,7 +29,19 @@ function main() {
     return;
   }
 
+  recordPage();
+
   if (!widget || !fab || !header || !state.webchatDiv) return;
+
+  // Maximized view: hides the sidebar. Added here because several pages carry their own copy of
+  // the markup. The header button brings the sidebar back.
+  const sidebarHideBtn = document.createElement("button");
+  sidebarHideBtn.type = "button";
+  sidebarHideBtn.className = "cw-sidebar-hide-btn";
+  sidebarHideBtn.title = "Hide sidebar";
+  sidebarHideBtn.setAttribute("aria-label", "Hide sidebar");
+  sidebarHideBtn.innerHTML = '<span class="cw-fluent-icon cw-icon-panel-open" aria-hidden="true"></span>';
+  widget.querySelector(".cw-sidebar-brand")?.appendChild(sidebarHideBtn);
 
   // Fill in every static icon span (expand, collapse, close, search, add,
   // panel-open/closed, sparkle, attach, send)
@@ -48,7 +61,14 @@ function main() {
   fab.addEventListener("click", toggleWidget);
   expandBtn?.addEventListener("click", toggleExpand);
   endLiveBtn?.addEventListener("click", endLiveChatByUser);
-  sidebarToggleBtn?.addEventListener("click", toggleSidebar);
+  sidebarToggleBtn?.addEventListener("click", () => {
+    toggleSidebar();
+    if (state.isExpanded) sidebarHideBtn.focus();
+  });
+  sidebarHideBtn.addEventListener("click", () => {
+    closeSidebar();
+    sidebarToggleBtn?.focus();
+  });
   sidebarBackdrop?.addEventListener("click", closeSidebar);
   // Only a click on the button can stop an answer (it shows Stop while the bot is answering);
   // Enter and quick replies always go through handleSend.
@@ -218,6 +238,7 @@ function main() {
   window.addEventListener("focus", () => void refreshBranding());
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) {
+      recordPage(); // Back/Forward can show a page again without loading it.
       branding.cleanup({ revive: true });
       void refreshBranding({ force: true });
     }
@@ -244,7 +265,7 @@ function main() {
     ask(question, source = KB_SITE_SEARCH_SOURCE) {
       if (!question || !question.trim()) return;
       openWidget();
-      closeSidebar();
+      if (!state.isExpanded) closeSidebar();
       setTimeout(() => {
         cancelEdit();
         input.value = question;

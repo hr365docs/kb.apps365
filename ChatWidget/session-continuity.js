@@ -4,6 +4,7 @@ import { encryptStorageValue, decryptStorageValue } from "./storage-api.js";
 import { LIVE_SESSION_STORAGE_PREFIX } from "./config.js";
 import { getInitialSharedCheckpoint, initializeCrossTab, publishSharedCheckpoint, publishSharedView } from "./cross-tab.js";
 import { mergeBotAttachmentIds } from "./bot-attachments.js";
+import { newerPageHistory } from "./page-history.js";
 import { requestRecentConversations, saveRecentConversations } from "./recent-conversations.js";
 import { confirmCustomerSession, ensureCustomerSession, liveApiFetch, recoverRejectedCustomerSession } from "./customer-session.js";
 
@@ -112,6 +113,7 @@ async function receiveSharedCheckpoint(record) {
       if (!target.spId && remote.spId) target.spId = remote.spId;
       if (remote.requiresExistingItem) target.requiresExistingItem = true;
       if (remote.preview) target.preview = remote.preview;
+      target.pageUrl = newerPageHistory(target.pageUrl, remote.pageUrl);
       for (const key of ["userBrowser", "userOS", "userLocation"]) {
         if (!target[key] && remote[key]) target[key] = remote[key];
       }

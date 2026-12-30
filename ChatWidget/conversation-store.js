@@ -11,6 +11,7 @@ import { decryptStorageValue, encryptStorageValue } from "./storage-api.js";
 import { checkpointConversation } from "./session-continuity.js";
 import { uploadPendingBotAttachments } from "./bot-attachments.js";
 import { restoreRecentConversations } from "./recent-conversations.js";
+import { plainUrl } from "./page-history.js";
 
 let conversationLoadStarted = false;
 let conversationLoadVersion = 0;
@@ -118,7 +119,7 @@ function normalizeLocalConversationItem(item) {
     ),
     createdAt: item.createdAt || new Date().toISOString(),
     email: item.email || state.currentUserEmail || "",
-    pageUrl: item.pageUrl || window.location.href || "",
+    pageUrl: item.pageUrl || plainUrl(),
     userIp: item.userIp || "",
     userBrowser: item.userBrowser || "",
     userOS: item.userOS || "",
@@ -280,7 +281,7 @@ function serializeMessageRole(message) {
 function serializeConversation(conv, { includeContentUrl = false } = {}) {
   return {
     title: conv.title || conv.preview || "New chat",
-    pageUrl: conv.pageUrl || window.location.href || "",
+    pageUrl: conv.pageUrl || plainUrl(),
     userIp: conv.userIp || state.userPublicIp || "",
     userBrowser: conv.userBrowser || "",
     userOS: conv.userOS || "",
@@ -423,7 +424,7 @@ function buildConversationFields(conv) {
     Title: String(details.title || "New chat").slice(0, 255),
     ConversationId: conv.conversationId || "",
     UserEmail: conv.email || state.currentUserEmail || "",
-    PageUrl: String(details.pageUrl || "").slice(0, 255),   // ← add
+    PageUrl: String(details.pageUrl || ""), // Several lines after a live agent was asked for.
     UserIP: String(details.userIp || ""),
     UserBrowser: String(details.userBrowser || "").slice(0, 255),
     UserOS: String(details.userOS || "").slice(0, 255),
@@ -535,9 +536,8 @@ async function persistRemoteConversation(conv) {
   // The API owns the SharePoint write: it finds/creates the item and merges the
   // server-owned parts of ConversationDetails (session binding, assignedAgentId,
   // agent messages, later liveAgent status) before saving.
-  const token = state.liveSession?.conversationId === conv.conversationId
-    ? state.liveSession.token
-    : await ensureCustomerSession(conv.conversationId);
+  const liveToken = state.liveSession?.conversationId === conv.conversationId && state.liveSession.token;
+  const token = liveToken || await ensureCustomerSession(conv.conversationId);
   const response = await fetch(`${API_BASE_URL}/api/chat/conversations`, {
     method: "POST",
     headers: {

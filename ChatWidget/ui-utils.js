@@ -124,8 +124,32 @@ export function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function isImageAttachment(att) {
+export function isImageAttachment(att) {
   return (att.contentType || "").startsWith("image/");
+}
+
+// Re-encodes an image, e.g. as "image/png" or "image/jpeg".
+export async function convertImage(blob, type, quality) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (type === "image/jpeg") {
+      context.fillStyle = "#fff"; // JPEG has no transparency
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    context.drawImage(img, 0, 0);
+    const converted = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+    if (!converted) throw new Error("Could not convert the image");
+    return converted;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function renderChatAttachmentCard(att) {

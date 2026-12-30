@@ -1,5 +1,5 @@
 // Live-agent chat: SignalR connection, escalation, agent messages, fallback form.
-import { ENABLE_FALLBACK_FORM, LIVE_CONNECTED_STATUS_MS, LIVE_OUTCOME_NOTICE, LIVE_OUTCOME_NOTICE_DELAY_MS, LIVE_TYPING_IDLE_MS, RINGTONE_URL, SIGNALR_CDN_INTEGRITY, SIGNALR_CDN_URL, canUseRemotePersistence } from "./config.js";
+import { ENABLE_FALLBACK_FORM, LIVE_CONNECTED_STATUS_MS, LIVE_ESCALATION_SAVE_MS, LIVE_OUTCOME_NOTICE, LIVE_OUTCOME_NOTICE_DELAY_MS, LIVE_TYPING_IDLE_MS, RINGTONE_URL, SIGNALR_CDN_INTEGRITY, SIGNALR_CDN_URL, canUseRemotePersistence } from "./config.js";
 import { state } from "./state.js";
 import { attachBtn, body, composer, endLiveBtn, input, searchInput } from "./dom.js";
 import { applyUserEmailIdentity, extractEmailFromText, normalizeEmail, userName } from "./identity.js";
@@ -15,6 +15,7 @@ import { showRatingCard } from "./rating.js";
 import { requestEmailInDialog, showOtpDialog } from "./otp-dialog.js";
 import { getActiveLiveAgentEmailGate, hasAcceptedNewCustomerEmailForLiveAgent, isEmailVerifiedForLiveAgent } from "./live-email-gate.js";
 import { checkpointConversation, hasActiveLiveChat, isViewingLiveChat } from "./session-continuity.js";
+import { withPageHistory } from "./page-history.js";
 
 let agentRingtone = null;
 function playAgentRingtone() {
@@ -806,11 +807,17 @@ export async function startLiveAgentEscalation({ needsVerification, emailDialog 
     if (!conversationId)
       throw new Error("Direct Line conversation id is not available");
     session.conversationId = conversationId;
+    // The agent sees the pages viewed up to now. Saved once per request; pages opened later are not added.
+    conv.pageUrl = withPageHistory(conv.pageUrl);
     // escalate() creates the HR365CAChats item if it's missing; write ours first so
-    // there is exactly one item per ConversationId (and bind finds it).
-    if (canUseRemotePersistence && !conv.spId) {
-      queueConversationSave(conv, true);
-      await state.conversationSaveQueue;
+    // there is exactly one item per ConversationId (and bind finds it). A slow or failed
+    // save never stops the live chat: it finishes later, or the next save repeats it.
+    queueConversationSave(conv, true);
+    if (canUseRemotePersistence) {
+      await Promise.race([
+        state.conversationSaveQueue,
+        new Promise((resolve) => setTimeout(resolve, LIVE_ESCALATION_SAVE_MS)),
+      ]);
     }
     session.token = await ensureCustomerSession(conversationId);
     if (session.ended) return;

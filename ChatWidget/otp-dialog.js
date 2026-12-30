@@ -5,6 +5,7 @@ import { extractEmailFromText, normalizeEmail } from "./identity.js";
 import { getActiveLiveAgentEmailGate } from "./live-email-gate.js";
 import { checkpointConversation, isViewingLiveChat } from "./session-continuity.js";
 import { cancelEdit } from "./composer.js";
+import { hideLoading, showLoading } from "./messages.js";
 
 // conversationId -> { step: "email" | "code", email, liveAgent }
 const pending = new Map();
@@ -15,6 +16,34 @@ const checkedConnections = new WeakMap();
 let dialog;
 let activeId = "";
 let restoreVersion = 0;
+// conversationId -> time when another code may be requested. Same wait as the bot, which
+// enforces it. Kept over a refresh; holds no email or code.
+const RESEND_WAIT_SECONDS = 30;
+const RESEND_KEY = "cw-otp-resend-v1";
+const resendAt = readResendTimes();
+let resendTimer;
+
+function readResendTimes() {
+  try { return new Map(JSON.parse(sessionStorage.getItem(RESEND_KEY) || "[]")); }
+  catch { return new Map(); } // Storage can be disabled.
+}
+
+function setResendWait(conversationId, seconds) {
+  if (seconds) resendAt.set(conversationId, Date.now() + seconds * 1000);
+  else if (!resendAt.delete(conversationId)) return;
+  try { sessionStorage.setItem(RESEND_KEY, JSON.stringify([...resendAt])); } catch { /* Storage can be disabled. */ }
+}
+
+// Counts down on the Resend button and enables it when the wait is over.
+function syncResendButton() {
+  clearTimeout(resendTimer);
+  const button = dialog?.querySelector('[data-action="resend"]');
+  if (!button) return;
+  const wait = (resendAt.get(activeId) || 0) - Date.now();
+  button.textContent = wait > 0 ? `Resend in ${Math.ceil(wait / 1000)}s` : "Resend code";
+  button.disabled = wait > 0 || dialog.dataset.busy === "true" || dialog.dataset.verified === "true";
+  if (wait > 0) resendTimer = setTimeout(syncResendButton, wait % 1000 || 1000);
+}
 
 export function closeOtpDialog() {
   ++restoreVersion;
@@ -56,6 +85,7 @@ export function syncVerificationLock() {
 
 // Email confirmed, possibly in another tab.
 export function clearVerification(conversationId = state.directLine?.conversationId) {
+  setResendWait(conversationId, 0);
   if (!pending.delete(conversationId) || state.currentConversation?.conversationId !== conversationId) return;
   syncVerificationLock();
   if (activeId === conversationId && dialog?.dataset.verified !== "true") closeOtpDialog();
@@ -97,7 +127,7 @@ function request(conv, operation, payload) {
         type: "event", name: names[operation], from: { id: state.userId },
         value: { requestId, ...payload },
         channelData: {
-          clientPersistsConversation: true, sensitive: true, excludeFromTranscript: true, emailDialog: true,
+          clientPersistsConversation: true, sensitive: true, excludeFromTranscript: true, emailDialog: true, verificationInDialog: true,
           ...(getActiveLiveAgentEmailGate() ? { liveAgentEmailGate: true } : {}),
         },
       }).subscribe({ error: () => finish(new Error("Could not submit verification. Please try again.")) });
@@ -130,14 +160,26 @@ export function handleOtpState(value, conversationId = state.directLine?.convers
   const isCurrent = state.currentConversation?.conversationId === conversationId;
   const gate = isCurrent ? getActiveLiveAgentEmailGate() : null;
   const liveAgent = value.gate === "live_agent" || !!gate;
+  const previous = pending.get(conversationId);
   if (value.pending) pending.set(conversationId, { step: "code", email: value.email || "", liveAgent });
   else if (value.emailRequired) pending.set(conversationId, { step: "email", email: "", liveAgent });
   // The bot does not know this request until it gets the email, so keep the step here.
   else if (emailStepSupported && gate?.step === "email" && value.result !== "valid") {
     pending.set(conversationId, { step: "email", email: "", liveAgent: true });
   } else pending.delete(conversationId);
+  if (!value.pending) setResendWait(conversationId, 0);
+  else if (value.sent === true) setResendWait(conversationId, RESEND_WAIT_SECONDS);
+  else if (value.cooldownSeconds > 0) setResendWait(conversationId, value.cooldownSeconds);
+  // The bot allows a new code at once after these.
+  else if (["expired", "locked", "not_found"].includes(value.result)) setResendWait(conversationId, 0);
+  // Sent from the chat: the bot only announces the pending code.
+  else if (!value.requestId && (!resendAt.has(conversationId) ||
+    (previous?.step === "code" && previous.email !== (value.email || "")))) setResendWait(conversationId, RESEND_WAIT_SECONDS);
   if (!isCurrent) return;
   const info = pending.get(conversationId);
+  // No answer comes before the email is verified; after that the bot answers the waiting question.
+  if (info) hideLoading();
+  else if (value.result === "valid" && value.answering === true) showLoading();
   if (info && emailStepSupported) {
     const step = info.step === "code" ? "verifying" : "email";
     if (gate) gate.step = step;
@@ -151,6 +193,7 @@ export function handleOtpState(value, conversationId = state.directLine?.convers
     if (value.result === "valid" && dialog?.open) {
       const card = dialog;
       card.querySelector('[role="status"]').textContent = "Email verified successfully. Continuing your conversation...";
+      card.querySelector("input").readOnly = true;
       for (const button of card.querySelectorAll("button")) button.disabled = true;
       card.dataset.verified = "true";
       setTimeout(() => { if (dialog === card) closeOtpDialog(); }, 1500);
@@ -160,6 +203,7 @@ export function handleOtpState(value, conversationId = state.directLine?.convers
     return;
   }
   showOtpDialog();
+  syncResendButton();
 }
 
 export function showOtpDialog() {
@@ -199,7 +243,10 @@ function dismissCard(card) {
 const setStatus = (card, text) => { card.querySelector('[role="status"]').textContent = text; };
 const setBusy = (card, value) => {
   card.dataset.busy = value ? "true" : "";
+  // Read-only, not disabled: keeps the focus, so Escape still closes only the dialog.
+  card.querySelector("input").readOnly = value;
   for (const button of card.querySelectorAll("button:not([data-action=close])")) button.disabled = value;
+  if (card === dialog) syncResendButton();
 };
 
 function renderStep(card, conv, info) {
@@ -237,7 +284,7 @@ function renderEmailStep(card, conv, info) {
       const result = await request(conv, "submitEmail", { email: typed });
       // handleOtpState already shows the next step.
       if (result.result === "code_sent") {
-        if (!result.sent) setStatus(card, `A code was already sent. Check your inbox, or wait ${result.cooldownSeconds || 30} seconds to request a new one.`);
+        if (!result.sent) setStatus(card, "A code was already sent. Please check your inbox.");
       } else if (result.result !== "valid") {
         setStatus(card, ({
           invalid_email: "Please enter a valid email address.",
@@ -286,10 +333,15 @@ function renderCodeStep(card, conv, info) {
       const result = await request(conv, "resend");
       if (!result.pending) handleOtpState(result, conv.conversationId);
       else if (result.result === "error") setStatus(card, "Could not resend the code. Please try again.");
-      else setStatus(card, result.sent ? "A new code was sent. It expires in five minutes." : `Please wait ${result.cooldownSeconds || 30} seconds before requesting another code.`);
+      else setStatus(card, result.sent ? "A new code was sent. It expires in five minutes." : "A code was already sent. Please check your inbox.");
     } catch (error) { setStatus(card, error.message || "Could not resend. Please retry."); }
-    finally { setBusy(card, false); }
+    finally {
+      setBusy(card, false);
+      // The button is disabled now, so move on to the code field.
+      if (card === dialog && card.open) field.focus();
+    }
   });
+  syncResendButton();
   // Back to the email step; an older bot asks in the chat.
   card.querySelector('[data-action="change-email"]').addEventListener("click", async () => {
     if (card.dataset.busy) return;

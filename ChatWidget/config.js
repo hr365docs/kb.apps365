@@ -43,4 +43,6 @@ export const VERIFYING_INPUT_PLACEHOLDER =
   "Enter the 6-digit code, 'resend', or a different email";
 
 export const LIVE_CONNECTED_STATUS_MS = 3000;
+// Longest wait for the chat to be saved before the agents are asked.
+export const LIVE_ESCALATION_SAVE_MS = 3000;
 export const LIVE_TYPING_IDLE_MS = 3000;

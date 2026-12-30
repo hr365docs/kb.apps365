@@ -5,7 +5,7 @@ import { state } from "./state.js";
 import { attachBtn, body, composer, input, sendBtn } from "./dom.js";
 import { queueConversationSave } from "./conversation-store.js";
 import { syncBrandLogos, updateEmptyStateGreeting } from "./branding-ui.js";
-import { blockedByOffline, clearMessages, escapeHtml, fluentIconHtml, renderChatAttachmentCard, renderMarkdown, scrollToBottom, scrollToMessageStart, showToast } from "./ui-utils.js";
+import { blockedByOffline, clearMessages, convertImage, escapeHtml, fluentIconHtml, isImageAttachment, renderChatAttachmentCard, renderMarkdown, scrollToBottom, scrollToMessageStart, showToast } from "./ui-utils.js";
 import { ensureWebChatInitialized, waitForWebChatReady } from "./directline.js";
 import { hydrateLiveAttachments, loadAttachmentFile } from "./live-attachments.js";
 import { beginEdit, canStopGeneration, sendMessage, updateSendButton } from "./composer.js";
@@ -179,10 +179,24 @@ function bindCopyButton(btn, value) {
   });
 }
 
+// Message without text: copies the image itself. The clipboard takes one image, as PNG only.
+async function copyImage(images) {
+  const png = loadAttachmentFile(state.currentConversation?.conversationId, images[0])
+    .then((file) => (file.type === "image/png" ? file : convertImage(file, "image/png")));
+  png.catch(() => {}); // reported below
+  try {
+    // The promise is passed on: waiting for it first would lose the click's permission to copy.
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    showToast(images.length > 1 ? "Only the first image was copied" : "Image copied to clipboard");
+  } catch {
+    showToast("Could not copy the image");
+  }
+}
+
 // Loads the message's text and files into the composer.
 async function editMessage(container, editBtn, text, attachments) {
   const locked = () => !input || input.disabled || composer?.classList.contains("is-verification-locked");
-  if (locked() || !text?.trim()) return;
+  if (locked() || !(text?.trim() || attachments?.length)) return;
   const click = ++editClicks;
   let files = [];
   if (attachments?.length) {
@@ -197,7 +211,7 @@ async function editMessage(container, editBtn, text, attachments) {
       showToast("Some attachments could not be loaded. Please attach them again.");
     }
   }
-  beginEdit(text.trim(), files);
+  beginEdit((text || "").trim(), files);
 }
 
 function bindUserMessageActions(container, text, attachments, includeEdit) {
@@ -208,8 +222,10 @@ function bindUserMessageActions(container, text, attachments, includeEdit) {
     '.cw-user-actions [data-action="edit"]',
   );
   const copyValue = (text || "").trim() || attachments?.[0]?.name || "";
+  const images = text?.trim() ? [] : (attachments || []).filter(isImageAttachment);
 
-  bindCopyButton(copyBtn, copyValue);
+  if (images.length) copyBtn?.addEventListener("click", () => void copyImage(images));
+  else bindCopyButton(copyBtn, copyValue);
 
   if (includeEdit && editBtn) {
     editBtn.addEventListener("click", () => void editMessage(container, editBtn, text, attachments));
@@ -324,7 +340,7 @@ export function appendUserMessage(activity) {
     typeof activity === "string" ? [] : activity.attachments || [];
   const hasText = Boolean(text && text.trim());
   const hasAttachments = attachments.length > 0;
-  const includeEdit = hasText;
+  const includeEdit = hasText || hasAttachments;
   const isLiveCustomerMessage =
     typeof activity === "object" &&
     activity !== null &&
